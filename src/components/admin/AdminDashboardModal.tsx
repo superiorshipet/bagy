@@ -26,6 +26,7 @@ import {
   AlertTriangle,
   Bell,
   Send,
+  Settings,
 } from 'lucide-react';
 
 interface AdminDashboardModalProps {
@@ -42,7 +43,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   onCategoriesUpdated,
 }) => {
   const { currency } = useAppSettings();
-  const [activeTab, setActiveTab] = useState<'overview' | 'orders' | 'products' | 'categories' | 'users' | 'promos' | 'notifications'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'orders' | 'products' | 'categories' | 'users' | 'promos' | 'notifications' | 'settings'>('overview');
   const [stats, setStats] = useState<any>(null);
   const [orders, setOrders] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
@@ -110,6 +111,15 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [isSubmittingPromo, setIsSubmittingPromo] = useState(false);
   const [promoSuccessMsg, setPromoSuccessMsg] = useState('');
 
+  const [paymentSettings, setPaymentSettings] = useState({
+    instapayNumber: '01050033328',
+    bankAccountNumber: '',
+    bankName: '',
+    bankAccountName: '',
+  });
+  const [isSavingPaymentSettings, setIsSavingPaymentSettings] = useState(false);
+  const [paymentSettingsMsg, setPaymentSettingsMsg] = useState('');
+
   const loadData = () => {
     setLoading(true);
     Promise.all([
@@ -120,8 +130,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       fetch('/api/categories').then((res) => res.json()),
       fetch('/api/promos').then((res) => res.json()),
       fetch('/api/notifications').then((res) => res.json()),
+      fetch('/api/settings', { cache: 'no-store' }).then((res) => res.json()),
     ])
-      .then(([statsRes, ordersRes, productsRes, usersRes, catRes, promosRes, notifsRes]) => {
+      .then(([statsRes, ordersRes, productsRes, usersRes, catRes, promosRes, notifsRes, settingsRes]) => {
         if (statsRes.success) setStats(statsRes.stats);
         if (ordersRes.success) setOrders(ordersRes.orders);
         if (productsRes.success) setProducts(productsRes.products);
@@ -129,9 +140,31 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
         if (catRes.success) setCategories(catRes.categories);
         if (promosRes.success) setPromos(promosRes.promos);
         if (notifsRes?.success) setNotifications(notifsRes.notifications);
+        if (settingsRes?.success) setPaymentSettings(settingsRes.settings);
       })
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
+  };
+
+  const handleSavePaymentSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingPaymentSettings(true);
+    setPaymentSettingsMsg('');
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(paymentSettings),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'فشل حفظ إعدادات الدفع');
+      setPaymentSettings(data.settings);
+      setPaymentSettingsMsg('✓ تم حفظ بيانات التحويل وتظهر للعملاء الآن.');
+    } catch (error: any) {
+      setPaymentSettingsMsg(`فشل الحفظ: ${error.message}`);
+    } finally {
+      setIsSavingPaymentSettings(false);
+    }
   };
 
   useEffect(() => {
@@ -625,6 +658,18 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           >
             <Bell className="w-4 h-4" />
             مركز الإشعارات والتنبيهات ({notifications.length})
+          </button>
+
+          <button
+            onClick={() => setActiveTab('settings')}
+            className={`py-3 px-4 text-xs font-bold border-b-2 flex items-center gap-2 transition-all whitespace-nowrap ${
+              activeTab === 'settings'
+                ? 'border-[#9b287b] text-[#9b287b] dark:text-[#be3999]'
+                : 'border-transparent text-stone-500 hover:text-stone-800 dark:text-stone-400'
+            }`}
+          >
+            <Settings className="w-4 h-4" />
+            إعدادات الدفع
           </button>
         </div>
 
@@ -1484,7 +1529,90 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
             </div>
           )}
 
-          {/* TAB 7: NOTIFICATIONS & ALERTS CENTER */}
+          {/* TAB 7: PAYMENT SETTINGS */}
+          {activeTab === 'settings' && (
+            <div className="space-y-6">
+              <div className="p-5 sm:p-6 rounded-3xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900/40 shadow-sm space-y-5">
+                <div className="flex items-center gap-3 border-b border-stone-100 dark:border-stone-800 pb-4">
+                  <div className="w-10 h-10 rounded-2xl bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
+                    <Settings className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-black text-stone-900 dark:text-white">بيانات الدفع والتحويل</h3>
+                    <p className="text-xs text-stone-500 mt-1">هذه البيانات تظهر للعميل مباشرة عند اختيار InstaPay أو التحويل البنكي.</p>
+                  </div>
+                </div>
+
+                {paymentSettingsMsg && (
+                  <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                    {paymentSettingsMsg}
+                  </div>
+                )}
+
+                <form onSubmit={handleSavePaymentSettings} className="space-y-4">
+                  <div>
+                    <label className="text-xs font-bold text-stone-700 dark:text-stone-300 block mb-1">رقم InstaPay</label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      required
+                      value={paymentSettings.instapayNumber}
+                      onChange={(e) => setPaymentSettings({ ...paymentSettings, instapayNumber: e.target.value })}
+                      className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-white"
+                      placeholder="01050033328"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="text-xs font-bold text-stone-700 dark:text-stone-300 block mb-1">اسم البنك</label>
+                      <input
+                        type="text"
+                        value={paymentSettings.bankName}
+                        onChange={(e) => setPaymentSettings({ ...paymentSettings, bankName: e.target.value })}
+                        className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-white"
+                        placeholder="مثال: البنك الأهلي"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold text-stone-700 dark:text-stone-300 block mb-1">رقم الحساب / IBAN</label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={paymentSettings.bankAccountNumber}
+                        onChange={(e) => setPaymentSettings({ ...paymentSettings, bankAccountNumber: e.target.value })}
+                        className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-white"
+                        placeholder="اكتب رقم الحساب أو IBAN"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold text-stone-700 dark:text-stone-300 block mb-1">اسم صاحب الحساب</label>
+                      <input
+                        type="text"
+                        value={paymentSettings.bankAccountName}
+                        onChange={(e) => setPaymentSettings({ ...paymentSettings, bankAccountName: e.target.value })}
+                        className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-white"
+                        placeholder="اسم صاحب الحساب"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end pt-2">
+                    <button
+                      type="submit"
+                      disabled={isSavingPaymentSettings}
+                      className="px-6 py-2.5 rounded-xl bg-[#9b287b] hover:bg-[#831f67] text-white text-xs font-bold shadow-md flex items-center gap-2 disabled:opacity-50"
+                    >
+                      <Save className="w-4 h-4" />
+                      {isSavingPaymentSettings ? 'جاري الحفظ...' : 'حفظ بيانات الدفع'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 8: NOTIFICATIONS & ALERTS CENTER */}
           {activeTab === 'notifications' && (
             <div className="space-y-6">
               {/* Send Notification Card */}

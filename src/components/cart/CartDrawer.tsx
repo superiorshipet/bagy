@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CartItem } from '@/types/bag';
 import { formatPrice } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
@@ -52,13 +52,30 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [giftMessage, setGiftMessage] = useState('');
   const [recipientName, setRecipientName] = useState('');
   const [deliveryArea, setDeliveryArea] = useState('التجمع الخامس / القاهرة الجديدة');
-  const [paymentMethod, setPaymentMethod] = useState<'card' | 'apple_pay' | 'vodafone' | 'cod'>('apple_pay');
+  const [paymentMethod, setPaymentMethod] = useState<'instapay' | 'bank_transfer' | 'cod'>('cod');
+  const [paymentSettings, setPaymentSettings] = useState({
+    instapayNumber: '01050033328',
+    bankAccountNumber: '',
+    bankName: '',
+    bankAccountName: '',
+  });
   const [isOrderPlaced, setIsOrderPlaced] = useState(false);
   const [placedOrderNumber, setPlacedOrderNumber] = useState('');
   const [placedOrderTotal, setPlacedOrderTotal] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isApplyingPromo, setIsApplyingPromo] = useState(false);
   const [appliedPromoCode, setAppliedPromoCode] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    fetch('/api/settings', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.settings) setPaymentSettings(data.settings);
+      })
+      .catch((error) => console.error('Failed to load payment settings:', error));
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -236,13 +253,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               <div className="flex justify-between">
                 <span className="text-stone-500">طريقة الدفع:</span>
                 <span className="font-bold text-stone-800 dark:text-stone-200">
-                  {paymentMethod === 'apple_pay'
-                    ? 'Apple Pay'
-                    : paymentMethod === 'card'
-                    ? 'بطاقة بنكية'
-                    : paymentMethod === 'vodafone'
-                    ? 'فودافون كاش'
-                    : 'عند الاستلام'}
+                  {paymentMethod === 'instapay'
+                    ? 'InstaPay'
+                    : paymentMethod === 'bank_transfer'
+                    ? 'تحويل بنكي'
+                    : 'كاش عند الاستلام'}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -461,10 +476,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 {[
-                  { id: 'apple_pay', name: ' Apple Pay' },
-                  { id: 'card', name: 'بطاقة بنكية (Visa/MC)' },
-                  { id: 'vodafone', name: 'فودافون كاش' },
-                  { id: 'cod', name: 'عند الاستلام (COD)' },
+                  { id: 'cod', name: 'كاش عند الاستلام' },
+                  { id: 'instapay', name: 'InstaPay' },
+                  { id: 'bank_transfer', name: 'تحويل بنكي' },
                 ].map((pm) => (
                   <button
                     key={pm.id}
@@ -480,6 +494,23 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </button>
                 ))}
               </div>
+              {paymentMethod === 'instapay' && (
+                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 text-[11px] text-emerald-800 dark:text-emerald-300 leading-relaxed">
+                  حوّل قيمة الطلب على رقم InstaPay:
+                  <strong className="block text-sm mt-1 tracking-wider" dir="ltr">{paymentSettings.instapayNumber}</strong>
+                  <span className="block mt-1">بعد التحويل احتفظ بصورة الإيصال، وسيتواصل معك فريقنا لتأكيد الطلب.</span>
+                </div>
+              )}
+              {paymentMethod === 'bank_transfer' && (
+                <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/50 text-[11px] text-blue-800 dark:text-blue-300 leading-relaxed">
+                  <span>بيانات الحساب البنكي للتحويل:</span>
+                  {paymentSettings.bankName && <strong className="block mt-1">البنك: {paymentSettings.bankName}</strong>}
+                  <strong className="block text-sm mt-1 tracking-wider" dir="ltr">
+                    {paymentSettings.bankAccountNumber || 'سيتم إضافة رقم الحساب قريباً'}
+                  </strong>
+                  {paymentSettings.bankAccountName && <span className="block mt-1">اسم الحساب: {paymentSettings.bankAccountName}</span>}
+                </div>
+              )}
             </div>
 
             {/* Promo Code */}
