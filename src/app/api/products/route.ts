@@ -25,7 +25,14 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { nameEn, nameAr, category, price, image, isCustomizable, isBestSeller, stock } = body;
+    const { nameEn, nameAr, category, price, image, images, isCustomizable, isBestSeller, stock } = body;
+    const productImages = Array.isArray(images)
+      ? images.filter((value: unknown): value is string => typeof value === 'string' && value.length > 0)
+      : [];
+
+    if (productImages.some((value: string) => value.length > 8_000_000)) {
+      return NextResponse.json({ success: false, error: 'إحدى صور المنتج كبيرة جداً.' }, { status: 400 });
+    }
 
     const newProduct = await prisma.product.create({
       data: {
@@ -34,7 +41,8 @@ export async function POST(req: NextRequest) {
         category: category || 'tote',
         price: Number(price) || 1850,
         stock: stock !== undefined ? Math.max(0, Number(stock)) : 20,
-        image: image || 'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=600&q=80',
+        image: image || productImages[0] || 'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=600&q=80',
+        images: productImages,
         isCustomizable: isCustomizable !== false,
         isBestSeller: Boolean(isBestSeller),
       },
@@ -50,10 +58,18 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const body = await req.json();
-    const { id, nameEn, nameAr, category, price, image, isBestSeller, isActive, stock } = body;
+    const { id, nameEn, nameAr, category, price, image, images, isBestSeller, isActive, stock } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, error: 'Product ID is required' }, { status: 400 });
+    }
+
+    const productImages = Array.isArray(images)
+      ? images.filter((value: unknown): value is string => typeof value === 'string' && value.length > 0)
+      : undefined;
+
+    if (productImages?.some((value: string) => value.length > 8_000_000)) {
+      return NextResponse.json({ success: false, error: 'إحدى صور المنتج كبيرة جداً.' }, { status: 400 });
     }
 
     const updated = await prisma.product.update({
@@ -64,6 +80,10 @@ export async function PATCH(req: NextRequest) {
         ...(category !== undefined && { category }),
         ...(price !== undefined && { price: Number(price) }),
         ...(image !== undefined && { image }),
+        ...(productImages !== undefined && {
+          images: productImages,
+          image: image || productImages[0] || undefined,
+        }),
         ...(isBestSeller !== undefined && { isBestSeller: Boolean(isBestSeller) }),
         ...(isActive !== undefined && { isActive: Boolean(isActive) }),
         ...(stock !== undefined && { stock: Math.max(0, Number(stock)) }),

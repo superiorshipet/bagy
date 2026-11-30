@@ -36,6 +36,38 @@ interface AdminDashboardModalProps {
   onCategoriesUpdated?: () => void;
 }
 
+const compressProductImage = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const image = new Image();
+      image.onload = () => {
+        const maxDimension = 1400;
+        const scale = Math.min(1, maxDimension / Math.max(image.width, image.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        const context = canvas.getContext('2d');
+        if (!context) {
+          reject(new Error('تعذر تجهيز الصورة'));
+          return;
+        }
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      image.onerror = () => reject(new Error('تعذر قراءة الصورة'));
+      image.src = String(reader.result);
+    };
+    reader.onerror = () => reject(new Error('تعذر قراءة الملف'));
+    reader.readAsDataURL(file);
+  });
+
+const dataUrlToFile = async (dataUrl: string, index: number) => {
+  const response = await fetch(dataUrl);
+  const blob = await response.blob();
+  return new File([blob], `product-image-${index + 1}.jpg`, { type: blob.type || 'image/jpeg' });
+};
+
 export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   isOpen,
   onClose,
@@ -73,6 +105,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     price: 1950,
     stock: 20,
     image: '',
+    images: [] as string[],
     isBestSeller: false,
   });
   const [isSubmittingProduct, setIsSubmittingProduct] = useState(false);
@@ -81,6 +114,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   // Editing product state
   const [editingProduct, setEditingProduct] = useState<any | null>(null);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [isPreparingProductImages, setIsPreparingProductImages] = useState(false);
 
   // Categories management state
   const [newCategory, setNewCategory] = useState({
@@ -205,14 +239,81 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   };
 
   // Handle Add Product to PostgreSQL
+  const handleProductImagesChange = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+    target: 'new' | 'edit'
+  ) => {
+    const files = Array.from(event.target.files || []);
+    if (!files.length) return;
+    if (files.length > 10) {
+      alert('يمكن رفع 10 صور كحد أقصى للمنتج الواحد.');
+      return;
+    }
+
+    setIsPreparingProductImages(true);
+    try {
+      const images = await Promise.all(files.map(compressProductImage));
+      if (target === 'new') {
+        setNewProduct((prev) => ({ ...prev, images: [...prev.images, ...images].slice(0, 10) }));
+      } else {
+        setEditingProduct((prev: any) => ({
+          ...prev,
+          images: [...(Array.isArray(prev?.images) ? prev.images : []), ...images].slice(0, 10),
+        }));
+      }
+    } catch (error: any) {
+      alert(error.message || 'تعذر تجهيز صور المنتج');
+    } finally {
+      setIsPreparingProductImages(false);
+      event.target.value = '';
+    }
+  };
+
+  const removeProductImage = (index: number, target: 'new' | 'edit') => {
+    if (target === 'new') {
+      setNewProduct((prev) => ({ ...prev, images: prev.images.filter((_, imageIndex) => imageIndex !== index) }));
+    } else {
+      setEditingProduct((prev: any) => ({
+        ...prev,
+        images: (prev.images || []).filter((_: string, imageIndex: number) => imageIndex !== index),
+      }));
+    }
+  };
+
+  const uploadProductImages = async (images: string[]) => {
+    const dataUrls = images.filter((image) => image.startsWith('data:image/'));
+    if (dataUrls.length === 0) return images;
+
+    const formData = new FormData();
+    for (let index = 0; index < dataUrls.length; index += 1) {
+      formData.append('files', await dataUrlToFile(dataUrls[index], index));
+    }
+
+    const response = await fetch('/api/admin/uploads', { method: 'POST', body: formData });
+    const data = await response.json();
+    if (!response.ok || !data.success || !Array.isArray(data.urls)) {
+      throw new Error(data.error || 'فشل رفع الصور إلى Cloudinary');
+    }
+
+    let uploadedIndex = 0;
+    return images.map((image) =>
+      image.startsWith('data:image/') ? data.urls[uploadedIndex++] : image
+    );
+  };
+
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmittingProduct(true);
     try {
+      const uploadedImages = await uploadProductImages(newProduct.images);
       const res = await fetch('/api/products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newProduct),
+        body: JSON.stringify({
+          ...newProduct,
+          images: uploadedImages,
+          image: newProduct.image || uploadedImages[0] || '',
+        }),
       });
       const data = await res.json();
       if (data.success) {
@@ -226,6 +327,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           price: 1950,
           stock: 20,
           image: '',
+          images: [],
           isBestSeller: false,
         });
         setTimeout(() => setProductSuccessMsg(''), 4000);
@@ -270,10 +372,15 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     if (!editingProduct) return;
     setIsSavingEdit(true);
     try {
+      const uploadedImages = await uploadProductImages(editingProduct.images || []);
       const res = await fetch('/api/products', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editingProduct),
+        body: JSON.stringify({
+          ...editingProduct,
+          images: uploadedImages,
+          image: editingProduct.image || uploadedImages[0] || '',
+        }),
       });
       const data = await res.json();
       if (data.success) {
@@ -1023,7 +1130,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     />
                   </div>
 
-                  <div className="sm:col-span-2">
+                  <div className="sm:col-span-2 space-y-2">
                     <label className="text-xs font-bold text-stone-700 dark:text-stone-300 block mb-1">
                       رابط صورة الشنطة (Image URL):
                     </label>
@@ -1034,6 +1141,25 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       onChange={(e) => setNewProduct({ ...newProduct, image: e.target.value })}
                       className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800"
                     />
+                    <label className="block text-[11px] font-bold text-stone-500">أو ارفع عدة صور من الجهاز:</label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(e) => handleProductImagesChange(e, 'new')}
+                      className="w-full text-[11px] text-stone-600 dark:text-stone-300 file:ml-2 file:px-3 file:py-2 file:rounded-xl file:border-0 file:bg-[#9b287b] file:text-white file:font-bold file:cursor-pointer"
+                    />
+                    {isPreparingProductImages && <span className="text-[11px] text-amber-600">جاري تجهيز الصور...</span>}
+                    {newProduct.images.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {newProduct.images.map((image, index) => (
+                          <button key={`${image}-${index}`} type="button" onClick={() => removeProductImage(index, 'new')} className="relative group">
+                            <img src={image} alt={`صورة ${index + 1}`} className="w-14 h-14 rounded-lg object-cover border border-stone-200" />
+                            <span className="absolute inset-0 hidden group-hover:flex items-center justify-center bg-black/55 text-white text-xs rounded-lg">حذف</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-end">
@@ -1061,7 +1187,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     >
                       <div className="flex items-start gap-3">
                         <img
-                          src={p.image}
+                          src={p.images?.[0] || p.image}
                           alt={p.nameAr}
                           className="w-16 h-16 rounded-xl object-cover bg-stone-100 dark:bg-stone-800 flex-shrink-0 border border-stone-200 dark:border-stone-700"
                         />
@@ -1106,11 +1232,19 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           </div>
                         </div>
                       </div>
+                      {Array.isArray(p.images) && p.images.length > 1 && (
+                        <div className="flex items-center gap-1.5 pt-1">
+                          {p.images.slice(1, 5).map((image: string, index: number) => (
+                            <img key={`${image}-${index}`} src={image} alt={`${p.nameAr} ${index + 2}`} className="w-8 h-8 rounded-md object-cover border border-stone-200 dark:border-stone-700" />
+                          ))}
+                          <span className="text-[10px] text-stone-400">+{p.images.length - 1} صور</span>
+                        </div>
+                      )}
 
                       {/* Edit & Delete Action Buttons */}
                       <div className="flex items-center gap-2 pt-2 border-t border-stone-100 dark:border-stone-800">
                         <button
-                          onClick={() => setEditingProduct(p)}
+                          onClick={() => setEditingProduct({ ...p, images: Array.isArray(p.images) && p.images.length > 0 ? p.images : (p.image ? [p.image] : []) })}
                           className="flex-1 py-1.5 px-2.5 rounded-xl bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 text-xs font-bold transition-colors flex items-center justify-center gap-1"
                         >
                           <Edit className="w-3.5 h-3.5" />
@@ -1969,6 +2103,25 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     <div className="mt-2 flex items-center gap-3 p-2 bg-stone-50 dark:bg-stone-800 rounded-xl">
                       <img src={editingProduct.image} alt="معاينة" className="w-12 h-12 rounded-lg object-cover" />
                       <span className="text-[11px] text-stone-500">معاينة الصورة المختارة</span>
+                    </div>
+                  )}
+                  <label className="block text-[11px] font-bold text-stone-500 mt-2">أو ارفع عدة صور من الجهاز:</label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={(e) => handleProductImagesChange(e, 'edit')}
+                    className="w-full mt-1 text-[11px] text-stone-600 dark:text-stone-300 file:ml-2 file:px-3 file:py-2 file:rounded-xl file:border-0 file:bg-[#9b287b] file:text-white file:font-bold file:cursor-pointer"
+                  />
+                  {isPreparingProductImages && <span className="text-[11px] text-amber-600">جاري تجهيز الصور...</span>}
+                  {Array.isArray(editingProduct.images) && editingProduct.images.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {editingProduct.images.map((image: string, index: number) => (
+                        <button key={`${image}-${index}`} type="button" onClick={() => removeProductImage(index, 'edit')} className="relative group">
+                          <img src={image} alt={`صورة ${index + 1}`} className="w-14 h-14 rounded-lg object-cover border border-stone-200" />
+                          <span className="absolute inset-0 hidden group-hover:flex items-center justify-center bg-black/55 text-white text-xs rounded-lg">حذف</span>
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>

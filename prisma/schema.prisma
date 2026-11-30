@@ -68,6 +68,7 @@ model Product {
   isNewArrival   Boolean     @default(false)
   isActive       Boolean     @default(true)
   stock          Int         @default(50)
+  images         String[]    @default([])
   orderItems     OrderItem[]
   reviews        Review[]
   createdAt      DateTime    @default(now())
