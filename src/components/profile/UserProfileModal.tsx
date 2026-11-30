@@ -24,12 +24,14 @@ interface UserProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenAdmin?: () => void;
+  onOrderUpdated?: () => void;
 }
 
 export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   isOpen,
   onClose,
   onOpenAdmin,
+  onOrderUpdated,
 }) => {
   const { theme, toggleTheme, currency, setCurrency, notificationsEnabled, toggleNotifications } =
     useAppSettings();
@@ -81,6 +83,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             ),
           };
         });
+        onOrderUpdated?.();
       }
     } catch (e) {
       console.error(e);

@@ -27,6 +27,8 @@ interface CartDrawerProps {
   onUpdateQuantity: (id: string, delta: number) => void;
   onRemoveItem: (id: string) => void;
   onClearCart: () => void;
+  onOrderSuccess?: (orderedItems: CartItem[]) => void;
+  onRefreshStock?: () => void;
 }
 
 export const CartDrawer: React.FC<CartDrawerProps> = ({
@@ -36,6 +38,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   onUpdateQuantity,
   onRemoveItem,
   onClearCart,
+  onOrderSuccess,
+  onRefreshStock,
 }) => {
   const { user, openAuthModal } = useAuth();
   const { currency } = useAppSettings();
@@ -51,6 +55,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [paymentMethod, setPaymentMethod] = useState<'card' | 'apple_pay' | 'vodafone' | 'cod'>('apple_pay');
   const [isOrderPlaced, setIsOrderPlaced] = useState(false);
   const [placedOrderNumber, setPlacedOrderNumber] = useState('');
+  const [placedOrderTotal, setPlacedOrderTotal] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isApplyingPromo, setIsApplyingPromo] = useState(false);
   const [appliedPromoCode, setAppliedPromoCode] = useState('');
@@ -152,13 +157,26 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       const data = await res.json();
       if (!res.ok || !data.success || !data.order) {
         setOrderError(data.error || 'عذراً، تعذر إتمام الطلب. يرجى التحقق من توفر المنتجات.');
+        if (data.code === 'OUT_OF_STOCK' || data.code === 'INSUFFICIENT_STOCK') {
+          onRefreshStock?.();
+        }
         setIsSubmitting(false);
         return;
       }
 
+      const orderedItems = [...items];
+      setPlacedOrderTotal(total);
       setPlacedOrderNumber(data.order.orderNumber);
       setIsSubmitting(false);
       setIsOrderPlaced(true);
+      setPromoCode('');
+      setDiscountPercent(0);
+      setAppliedPromoCode('');
+      setOrderError('');
+
+      // Immediately notify parent to update remaining stock in UI & re-fetch from DB
+      onOrderSuccess?.(orderedItems);
+      onClearCart();
 
       try {
         confetti({
@@ -174,6 +192,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     }
   };
 
+  const handleClose = () => {
+    if (isOrderPlaced) {
+      setIsOrderPlaced(false);
+    }
+    onClose();
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm" dir="rtl">
       <div className="w-full max-w-md bg-white dark:bg-[#15151e] text-stone-900 dark:text-white h-full shadow-2xl flex flex-col justify-between overflow-hidden border-r border-stone-200 dark:border-stone-800 transition-colors">
@@ -184,7 +209,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             <h2 className="text-base font-bold text-stone-900 dark:text-white">حقيبة التسوق ({items.length})</h2>
           </div>
           <button
-            onClick={onClose}
+            onClick={handleClose}
             className="w-8 h-8 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 flex items-center justify-center hover:bg-stone-200 transition-colors"
           >
             <X className="w-4 h-4" />
@@ -222,15 +247,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               </div>
               <div className="flex justify-between">
                 <span className="text-stone-500">المبلغ الإجمالي:</span>
-                <span className="font-bold text-[#9b287b]">{formatPrice(total, currency, 'ar')}</span>
+                <span className="font-bold text-[#9b287b]">{formatPrice(placedOrderTotal, currency, 'ar')}</span>
               </div>
             </div>
             <button
-              onClick={() => {
-                onClearCart();
-                setIsOrderPlaced(false);
-                onClose();
-              }}
+              onClick={handleClose}
               className="w-full py-3.5 rounded-2xl bg-[#9b287b] text-white font-bold text-sm shadow-md hover:bg-[#831f67] transition-all"
             >
               متابعة التسوق

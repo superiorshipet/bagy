@@ -46,11 +46,19 @@ export default function HomePage() {
   const [dbCategories, setDbCategories] = useState<any[]>(BAG_TYPES);
 
   const fetchProducts = () => {
-    fetch('/api/products')
+    fetch(`/api/products?t=${Date.now()}`, { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.products && data.products.length > 0) {
           setDbProducts(data.products);
+          setCartItems((prevCart) =>
+            prevCart.map((cartItem) => {
+              const pid = cartItem.productId || cartItem.product?.id;
+              if (!pid) return cartItem;
+              const latestProd = data.products.find((p: any) => p.id === pid);
+              return latestProd ? { ...cartItem, product: latestProd } : cartItem;
+            })
+          );
         }
       })
       .catch((e) => console.log('Using local fallback products', e));
@@ -807,6 +815,22 @@ export default function HomePage() {
         onUpdateQuantity={handleUpdateQuantity}
         onRemoveItem={handleRemoveItem}
         onClearCart={() => setCartItems([])}
+        onOrderSuccess={(orderedItems) => {
+          // Immediately reflect decremented stock in UI before AJAX refetch completes
+          setDbProducts((prev) =>
+            prev.map((prod) => {
+              const orderedQty = orderedItems
+                .filter((item) => (item.productId || item.product?.id) === prod.id)
+                .reduce((sum, item) => sum + item.quantity, 0);
+              if (orderedQty > 0 && prod.stock !== undefined) {
+                return { ...prod, stock: Math.max(0, prod.stock - orderedQty) };
+              }
+              return prod;
+            })
+          );
+          fetchProducts();
+        }}
+        onRefreshStock={fetchProducts}
       />
 
       {/* 11. User Profile & Order History Modal */}
@@ -814,6 +838,7 @@ export default function HomePage() {
         isOpen={isProfileOpen}
         onClose={() => setIsProfileOpen(false)}
         onOpenAdmin={() => setIsAdminOpen(true)}
+        onOrderUpdated={fetchProducts}
       />
 
       {/* 12. Admin Control Panel Modal */}

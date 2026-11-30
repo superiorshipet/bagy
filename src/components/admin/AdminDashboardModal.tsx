@@ -155,10 +155,14 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
         setOrders((prev) =>
           prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
         );
-        // Refresh stats
+        // Refresh stats and live product stock (e.g. restored stock on cancellation)
         fetch('/api/admin/stats')
           .then((r) => r.json())
           .then((d) => d.success && setStats(d.stats));
+        fetch(`/api/products?t=${Date.now()}`, { cache: 'no-store' })
+          .then((r) => r.json())
+          .then((d) => d.success && setProducts(d.products));
+        if (onProductsUpdated) onProductsUpdated();
       }
     } catch (e) {
       console.error(e);

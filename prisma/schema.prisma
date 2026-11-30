@@ -187,4 +187,11 @@ model Notification {
   createdAt DateTime @default(now())
 }
 
+model StoreSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
 
