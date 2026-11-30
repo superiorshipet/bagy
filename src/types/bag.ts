@@ -116,10 +116,12 @@ export interface ProductItem {
   isBestSeller?: boolean;
   isNewArrival?: boolean;
   defaultConfig?: Partial<CustomBagConfiguration>;
+  stock?: number;
 }
 
 export interface CartItem {
   id: string;
+  productId?: string;
   product?: ProductItem;
   configuration?: CustomBagConfiguration;
   calculatedPrice: number;

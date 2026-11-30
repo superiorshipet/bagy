@@ -25,6 +25,7 @@ import {
   Eye,
   Check,
   ShoppingBag,
+  AlertCircle,
 } from 'lucide-react';
 
 export default function HomePage() {
@@ -38,6 +39,7 @@ export default function HomePage() {
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isGiftModalOpen, setIsGiftModalOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [stockToast, setStockToast] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [likedProductIds, setLikedProductIds] = useState<string[]>([]);
   const [dbProducts, setDbProducts] = useState<any[]>(FEATURED_PRODUCTS);
@@ -105,24 +107,90 @@ export default function HomePage() {
 
   // Cart operations
   const handleAddToCart = (item: CartItem) => {
+    let limitReached = false;
+    let available = 0;
+
     setCartItems((prev) => {
       const existingIndex = prev.findIndex((i) => i.id === item.id);
+      const productStock = item.product?.stock;
+
       if (existingIndex > -1) {
         const next = [...prev];
+        const existing = next[existingIndex];
+        const currentQty = existing.quantity;
+        const maxStock = existing.product?.stock ?? productStock;
+
+        if (maxStock !== undefined) {
+          if (maxStock <= 0) {
+            limitReached = true;
+            available = 0;
+            return prev;
+          }
+          if (currentQty + item.quantity > maxStock) {
+            limitReached = true;
+            available = maxStock;
+            next[existingIndex] = {
+              ...existing,
+              quantity: maxStock,
+            };
+            return next;
+          }
+        }
+
         next[existingIndex] = {
           ...next[existingIndex],
-          quantity: next[existingIndex].quantity + item.quantity,
+          quantity: currentQty + item.quantity,
         };
         return next;
       }
+
+      if (productStock !== undefined && productStock <= 0) {
+        limitReached = true;
+        available = 0;
+        return prev;
+      }
+
       return [...prev, item];
     });
+
+    if (limitReached) {
+      setStockToast(
+        available <= 0
+          ? 'عذراً، هذا المنتج غير متوفر حالياً في المخزون.'
+          : `تم ضبط الكمية إلى الحد الأقصى المتوفر بالمخزون (${available} قطع).`
+      );
+      setTimeout(() => setStockToast(null), 4000);
+    }
+
     setIsCartOpen(true);
   };
 
   // Direct fast buy for ready-made catalog products
   const handleDirectBuy = (product: any, e?: React.MouseEvent) => {
     e?.stopPropagation();
+
+    // Check if product is out of stock
+    if (product.stock !== undefined && product.stock <= 0) {
+      setStockToast(`عذراً، منتج "${product.nameAr}" نفد من المخزون حالياً.`);
+      setTimeout(() => setStockToast(null), 4000);
+      return;
+    }
+
+    // Check if product is already in cart at max capacity
+    const existingInCart = cartItems.find((i) => i.id === `direct_${product.id}`);
+    if (
+      existingInCart &&
+      product.stock !== undefined &&
+      existingInCart.quantity >= product.stock
+    ) {
+      setStockToast(
+        `لديك بالفعل الحد الأقصى المتوفر من "${product.nameAr}" في سلتك (${product.stock} فقط).`
+      );
+      setTimeout(() => setStockToast(null), 4000);
+      setIsCartOpen(true);
+      return;
+    }
+
     try {
       confetti({
         particleCount: 50,
@@ -134,6 +202,7 @@ export default function HomePage() {
 
     const cartItem: CartItem = {
       id: `direct_${product.id}`,
+      productId: product.id,
       product: product,
       calculatedPrice: product.price,
       quantity: 1,
@@ -149,7 +218,15 @@ export default function HomePage() {
       prev
         .map((item) => {
           if (item.id === id) {
+            const maxStock = item.product?.stock;
             const newQty = item.quantity + delta;
+
+            if (delta > 0 && maxStock !== undefined && newQty > maxStock) {
+              setStockToast(`لا يمكن زيادة الكمية؛ المخزون المتاح هو ${maxStock} قطع فقط.`);
+              setTimeout(() => setStockToast(null), 3500);
+              return item;
+            }
+
             return newQty > 0 ? { ...item, quantity: newQty } : null;
           }
           return item;
@@ -490,16 +567,23 @@ export default function HomePage() {
           <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-6">
             {filteredProducts.map((prod) => {
               const isLiked = likedProductIds.includes(prod.id);
+              const isOutOfStock = prod.stock !== undefined && prod.stock <= 0;
+              const isLowStock = prod.stock !== undefined && prod.stock > 0 && prod.stock <= 5;
+
               return (
                 <div
                   key={prod.id}
-                  className="rounded-3xl border border-stone-200/80 dark:border-stone-800 bg-white dark:bg-[#15151e] overflow-hidden shadow-sm flex flex-col justify-between hover:shadow-xl transition-all group"
+                  className={`rounded-3xl border border-stone-200/80 dark:border-stone-800 bg-white dark:bg-[#15151e] overflow-hidden shadow-sm flex flex-col justify-between hover:shadow-xl transition-all group ${
+                    isOutOfStock ? 'border-dashed border-stone-300 dark:border-stone-700' : ''
+                  }`}
                 >
                   <div className="relative aspect-square overflow-hidden bg-stone-100 dark:bg-stone-900">
                     <img
                       src={prod.image}
                       alt={prod.nameAr}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${
+                        isOutOfStock ? 'opacity-50 grayscale-[40%]' : ''
+                      }`}
                     />
 
                     {/* Like button */}
@@ -514,28 +598,60 @@ export default function HomePage() {
                       />
                     </button>
 
-                    {prod.isBestSeller && (
-                      <span className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 bg-[#9b287b] text-white text-[9px] sm:text-[11px] font-black px-2.5 py-1 rounded-full shadow-sm">
-                        الأكثر مبيعاً ⭐
-                      </span>
+                    {/* Badges: Out of Stock, Low Stock, or Best Seller */}
+                    <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 flex flex-col gap-1 items-end z-10">
+                      {isOutOfStock ? (
+                        <span className="bg-stone-900/95 text-stone-200 text-[9px] sm:text-[11px] font-black px-2.5 py-1 rounded-full shadow-md border border-stone-700/80 backdrop-blur-sm">
+                          نفدت الكمية
+                        </span>
+                      ) : isLowStock ? (
+                        <span className="bg-amber-600/95 text-white text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full shadow-md animate-pulse">
+                          {prod.stock === 1 ? 'باقي قطعة واحدة!' : `باقي ${prod.stock} فقط!`}
+                        </span>
+                      ) : prod.isBestSeller ? (
+                        <span className="bg-[#9b287b] text-white text-[9px] sm:text-[11px] font-black px-2.5 py-1 rounded-full shadow-sm">
+                          الأكثر مبيعاً ⭐
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {/* Quick Add To Cart icon button directly on the photo (only if in stock) */}
+                    {!isOutOfStock && (
+                      <button
+                        onClick={(e) => handleDirectBuy(prod, e)}
+                        title="شراء فوري مباشر"
+                        className="absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#9b287b] hover:bg-[#831f67] text-white shadow-lg flex items-center justify-center active:scale-90 transition-transform cursor-pointer z-10"
+                      >
+                        <ShoppingBag className="w-4 h-4" />
+                      </button>
                     )}
-                    {/* Quick Add To Cart icon button directly on the photo */}
-                    <button
-                      onClick={(e) => handleDirectBuy(prod, e)}
-                      title="شراء فوري مباشر"
-                      className="absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#9b287b] hover:bg-[#831f67] text-white shadow-lg flex items-center justify-center active:scale-90 transition-transform cursor-pointer z-10"
-                    >
-                      <ShoppingBag className="w-4 h-4" />
-                    </button>
                   </div>
 
                   <div className="p-3.5 sm:p-5 space-y-2.5">
                     <div className="space-y-1">
-                      <div className="flex items-center gap-1 text-xs text-amber-500 font-bold">
-                        <Star className="w-3.5 h-3.5 fill-amber-400" />
-                        <span>{prod.rating || 5.0}</span>
-                        <span className="text-stone-400 font-normal">({prod.reviewCount || 40})</span>
+                      <div className="flex items-center justify-between gap-1 text-xs">
+                        <div className="flex items-center gap-1 text-amber-500 font-bold">
+                          <Star className="w-3.5 h-3.5 fill-amber-400" />
+                          <span>{prod.rating || 5.0}</span>
+                          <span className="text-stone-400 font-normal">({prod.reviewCount || 40})</span>
+                        </div>
+
+                        {/* Remaining Stock indicator */}
+                        {isOutOfStock ? (
+                          <span className="text-[10px] sm:text-[11px] font-black text-red-500 bg-red-50 dark:bg-red-950/40 px-1.5 py-0.5 rounded-md">
+                            غير متوفر
+                          </span>
+                        ) : isLowStock ? (
+                          <span className="text-[10px] sm:text-[11px] font-black text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded-md">
+                            المتبقي: {prod.stock} قطع
+                          </span>
+                        ) : (
+                          <span className="text-[10px] sm:text-[11px] text-stone-400 font-medium">
+                            المتبقي: {prod.stock ?? 10}
+                          </span>
+                        )}
                       </div>
+
                       <h3 className="text-xs sm:text-base font-bold text-stone-900 dark:text-white line-clamp-1">
                         {prod.nameAr}
                       </h3>
@@ -546,22 +662,41 @@ export default function HomePage() {
 
                     <div className="pt-1.5 flex flex-col gap-2">
                       {/* Direct Buy Button (Fast Add to Cart) */}
-                      <button
-                        onClick={(e) => handleDirectBuy(prod, e)}
-                        className="w-full py-2.5 sm:py-3 rounded-xl sm:rounded-2xl bg-[#9b287b] hover:bg-[#831f67] active:scale-95 text-white text-xs sm:text-sm font-bold shadow-md shadow-[#9b287b]/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        <ShoppingBag className="w-4 h-4" />
-                        <span>شراء فوري</span>
-                      </button>
+                      {isOutOfStock ? (
+                        <button
+                          disabled
+                          className="w-full py-2.5 sm:py-3 rounded-xl sm:rounded-2xl bg-stone-100 dark:bg-stone-800 text-stone-400 dark:text-stone-500 text-xs sm:text-sm font-bold cursor-not-allowed flex items-center justify-center gap-2 border border-stone-200 dark:border-stone-700/60"
+                        >
+                          <span>نفدت الكمية من المخزون</span>
+                        </button>
+                      ) : (
+                        <button
+                          onClick={(e) => handleDirectBuy(prod, e)}
+                          className="w-full py-2.5 sm:py-3 rounded-xl sm:rounded-2xl bg-[#9b287b] hover:bg-[#831f67] active:scale-95 text-white text-xs sm:text-sm font-bold shadow-md shadow-[#9b287b]/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                          <ShoppingBag className="w-4 h-4" />
+                          <span>شراء فوري</span>
+                        </button>
+                      )}
 
                       {/* Customize in 3D Button */}
-                      <button
-                        onClick={() => handleOpenConfiguratorWithProduct(prod)}
-                        className="w-full py-2 sm:py-2.5 rounded-xl sm:rounded-2xl bg-[#fdf2f8] dark:bg-[#281223] text-[#9b287b] dark:text-[#be3999] hover:bg-[#fae8f3] dark:hover:bg-[#381531] text-xs sm:text-sm font-bold border border-[#9b287b]/20 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>خصصها بذوقك</span>
-                      </button>
+                      {isOutOfStock ? (
+                        <button
+                          disabled
+                          className="w-full py-2 sm:py-2.5 rounded-xl sm:rounded-2xl bg-stone-100 dark:bg-stone-800 text-stone-400 dark:text-stone-500 text-xs sm:text-sm font-medium border border-stone-200 dark:border-stone-700/40 cursor-not-allowed flex items-center justify-center gap-1.5 opacity-60"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>غير متوفر للتخصيص</span>
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleOpenConfiguratorWithProduct(prod)}
+                          className="w-full py-2 sm:py-2.5 rounded-xl sm:rounded-2xl bg-[#fdf2f8] dark:bg-[#281223] text-[#9b287b] dark:text-[#be3999] hover:bg-[#fae8f3] dark:hover:bg-[#381531] text-xs sm:text-sm font-bold border border-[#9b287b]/20 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>خصصها بذوقك</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -699,6 +834,14 @@ export default function HomePage() {
           setIsConfiguratorOpen(true);
         }}
       />
+
+      {/* 14. Stock limit notification toast */}
+      {stockToast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-stone-900/95 dark:bg-stone-800/95 text-white px-5 py-3 rounded-2xl shadow-2xl border border-stone-700 text-xs sm:text-sm font-bold animate-in fade-in slide-in-from-bottom-4 flex items-center gap-2.5 backdrop-blur-md max-w-[90vw]">
+          <AlertCircle className="w-4 h-4 text-amber-400 flex-shrink-0" />
+          <span>{stockToast}</span>
+        </div>
+      )}
     </div>
   );
 }

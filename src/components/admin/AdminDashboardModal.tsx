@@ -70,6 +70,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     nameEn: '',
     category: 'tote',
     price: 1950,
+    stock: 20,
     image: '',
     isBestSeller: false,
   });
@@ -184,6 +185,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           nameEn: '',
           category: 'tote',
           price: 1950,
+          stock: 20,
           image: '',
           isBestSeller: false,
         });
@@ -903,7 +905,21 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     />
                   </div>
 
-                  <div className="sm:col-span-2 lg:col-span-3">
+                  <div>
+                    <label className="text-xs font-bold text-stone-700 dark:text-stone-300 block mb-1">
+                      الكمية في المخزون (Stock):
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      required
+                      value={newProduct.stock}
+                      onChange={(e) => setNewProduct({ ...newProduct, stock: Math.max(0, Number(e.target.value)) })}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
                     <label className="text-xs font-bold text-stone-700 dark:text-stone-300 block mb-1">
                       رابط صورة الشنطة (Image URL):
                     </label>
@@ -965,9 +981,25 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             {p.nameAr}
                           </h4>
                           <span className="text-[10px] text-stone-400 block truncate">{p.nameEn}</span>
-                          <span className="text-xs font-black text-[#9b287b] dark:text-[#be3999] block mt-0.5">
-                            {formatPrice(p.price, currency, 'ar')}
-                          </span>
+                          <div className="flex items-center gap-2 mt-1">
+                            <span className="text-xs font-black text-[#9b287b] dark:text-[#be3999]">
+                              {formatPrice(p.price, currency, 'ar')}
+                            </span>
+                            <span className="text-stone-300 dark:text-stone-700">•</span>
+                            {p.stock <= 0 ? (
+                              <span className="text-[10px] font-black text-red-600 bg-red-100 dark:bg-red-950/60 px-2 py-0.5 rounded-full">
+                                نفدت الكمية (0)
+                              </span>
+                            ) : p.stock <= 5 ? (
+                              <span className="text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-950/60 px-2 py-0.5 rounded-full">
+                                متبقي: {p.stock}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-stone-500 bg-stone-100 dark:bg-stone-800 px-2 py-0.5 rounded-full">
+                                المخزون: {p.stock}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -1682,7 +1714,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="text-xs font-bold text-stone-700 dark:text-stone-300 block mb-1">
                       الفئة / القصة:
@@ -1719,6 +1751,18 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       required
                       value={editingProduct.price}
                       onChange={(e) => setEditingProduct({ ...editingProduct, price: Number(e.target.value) })}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-stone-700 dark:text-stone-300 block mb-1">
+                      المخزون المتوفر:
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={editingProduct.stock ?? 0}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, stock: Math.max(0, parseInt(e.target.value) || 0) })}
                       className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-white"
                     />
                   </div>

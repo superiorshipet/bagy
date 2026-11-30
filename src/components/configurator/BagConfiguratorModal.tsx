@@ -149,6 +149,7 @@ export const BagConfiguratorModal: React.FC<BagConfiguratorModalProps> = ({
 
       const cartItem: CartItem = {
         id: `custom_${Date.now()}`,
+        productId: initialProduct?.id,
         product: initialProduct,
         previewDataUrl: initialProduct?.image,
         configuration: config,

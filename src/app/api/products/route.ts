@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { nameEn, nameAr, category, price, image, isCustomizable, isBestSeller } = body;
+    const { nameEn, nameAr, category, price, image, isCustomizable, isBestSeller, stock } = body;
 
     const newProduct = await prisma.product.create({
       data: {
@@ -31,6 +31,7 @@ export async function POST(req: NextRequest) {
         nameAr,
         category: category || 'tote',
         price: Number(price) || 1850,
+        stock: stock !== undefined ? Math.max(0, Number(stock)) : 20,
         image: image || 'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=600&q=80',
         isCustomizable: isCustomizable !== false,
         isBestSeller: Boolean(isBestSeller),
@@ -47,7 +48,7 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const body = await req.json();
-    const { id, nameEn, nameAr, category, price, image, isBestSeller, isActive } = body;
+    const { id, nameEn, nameAr, category, price, image, isBestSeller, isActive, stock } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, error: 'Product ID is required' }, { status: 400 });
@@ -63,6 +64,7 @@ export async function PATCH(req: NextRequest) {
         ...(image !== undefined && { image }),
         ...(isBestSeller !== undefined && { isBestSeller: Boolean(isBestSeller) }),
         ...(isActive !== undefined && { isActive: Boolean(isActive) }),
+        ...(stock !== undefined && { stock: Math.max(0, Number(stock)) }),
       },
     });
 

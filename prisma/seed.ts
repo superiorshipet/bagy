@@ -85,6 +85,7 @@ async function main() {
         price: prod.price,
         rating: prod.rating,
         reviewCount: prod.reviewCount,
+        stock: prod.stock !== undefined ? prod.stock : 10,
       },
       create: {
         id: prod.id,
@@ -98,6 +99,7 @@ async function main() {
         isCustomizable: prod.isCustomizable,
         isBestSeller: prod.isBestSeller ?? false,
         isNewArrival: prod.isNewArrival ?? false,
+        stock: prod.stock !== undefined ? prod.stock : 10,
       },
     });
   }

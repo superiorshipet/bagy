@@ -54,67 +54,132 @@ export async function POST(req: NextRequest) {
 
     const orderNumber = `BGY-${Math.floor(100000 + Math.random() * 900000)}`;
 
-    // Create order with nested items & customizations
-    const newOrder = await prisma.order.create({
-      data: {
-        orderNumber,
-        userId: userId || null,
-        customerName: customerName || 'عميل باجي',
-        customerPhone: customerPhone || '01000000000',
-        deliveryArea: deliveryArea || 'القاهرة',
-        fullAddress,
-        notes,
-        isGift: !!isGift,
-        recipientName,
-        giftMessage,
-        subtotal: Number(subtotal),
-        discount: Number(discount || 0),
-        deliveryFee: Number(deliveryFee || 0),
-        total: Number(total),
-        promoCode,
-        paymentMethod: paymentMethod || 'apple_pay',
-        status: OrderStatus.PENDING,
-        items: {
-          create: items.map((item: any) => {
-            if (item.configuration) {
-              return {
-                unitPrice: Number(item.calculatedPrice),
-                quantity: Number(item.quantity),
-                summaryText: item.customSummaryText || 'شنطة مخصصة',
-                customization: {
-                  create: {
-                    bagType: item.configuration.bagType,
-                    size: item.configuration.size,
-                    materialId: item.configuration.materialId,
-                    primaryColor: item.configuration.primaryColorId,
-                    hardware: item.configuration.hardware,
-                    strapId: item.configuration.strapId,
-                    monogramEnabled: !!item.configuration.monogram?.enabled,
-                    monogramText: item.configuration.monogram?.text || '',
-                    monogramStyle: item.configuration.monogram?.style || 'gold_foil',
-                    addons: item.configuration.selectedAddonIds || [],
-                    calculatedPrice: Number(item.calculatedPrice),
+    // Verify stock for all catalog products before creating the order
+    if (items && Array.isArray(items)) {
+      for (const item of items) {
+        const prodId = item.productId || item.product?.id;
+        if (prodId) {
+          const product = await prisma.product.findUnique({
+            where: { id: prodId },
+          });
+
+          if (!product) {
+            return NextResponse.json(
+              { success: false, error: 'أحد المنتجات في سلتك غير متوفر في المتجر حالياً.' },
+              { status: 400 }
+            );
+          }
+
+          if (product.stock <= 0) {
+            return NextResponse.json(
+              {
+                success: false,
+                error: `عذراً، المنتج "${product.nameAr}" نفد من المخزون تماماً (Out of Stock).`,
+                code: 'OUT_OF_STOCK',
+                productId: product.id,
+              },
+              { status: 400 }
+            );
+          }
+
+          const requestedQty = Math.max(1, Number(item.quantity));
+          if (requestedQty > product.stock) {
+            return NextResponse.json(
+              {
+                success: false,
+                error: `الكمية المطلوبة من "${product.nameAr}" (${requestedQty} قطع) تتجاوز المخزون المتاح (${product.stock} فقط). يرجى تقليل الكمية.`,
+                code: 'INSUFFICIENT_STOCK',
+                productId: product.id,
+                availableStock: product.stock,
+              },
+              { status: 400 }
+            );
+          }
+        }
+      }
+    }
+
+    // Create order and decrement stock atomically within a transaction
+    const newOrder = await prisma.$transaction(async (tx) => {
+      const order = await tx.order.create({
+        data: {
+          orderNumber,
+          userId: userId || null,
+          customerName: customerName || 'عميل باجي',
+          customerPhone: customerPhone || '01000000000',
+          deliveryArea: deliveryArea || 'القاهرة',
+          fullAddress,
+          notes,
+          isGift: !!isGift,
+          recipientName,
+          giftMessage,
+          subtotal: Number(subtotal),
+          discount: Number(discount || 0),
+          deliveryFee: Number(deliveryFee || 0),
+          total: Number(total),
+          promoCode,
+          paymentMethod: paymentMethod || 'apple_pay',
+          status: OrderStatus.PENDING,
+          items: {
+            create: items.map((item: any) => {
+              if (item.configuration) {
+                return {
+                  unitPrice: Number(item.calculatedPrice),
+                  quantity: Number(item.quantity),
+                  summaryText: item.customSummaryText || 'شنطة مخصصة',
+                  customization: {
+                    create: {
+                      bagType: item.configuration.bagType,
+                      size: item.configuration.size,
+                      materialId: item.configuration.materialId,
+                      primaryColor: item.configuration.primaryColorId,
+                      hardware: item.configuration.hardware,
+                      strapId: item.configuration.strapId,
+                      monogramEnabled: !!item.configuration.monogram?.enabled,
+                      monogramText: item.configuration.monogram?.text || '',
+                      monogramStyle: item.configuration.monogram?.style || 'gold_foil',
+                      addons: item.configuration.selectedAddonIds || [],
+                      calculatedPrice: Number(item.calculatedPrice),
+                    },
                   },
-                },
-              };
-            } else {
-              return {
-                productId: item.productId || null,
-                unitPrice: Number(item.calculatedPrice),
-                quantity: Number(item.quantity),
-                summaryText: item.customSummaryText || 'منتج جاهز',
-              };
-            }
-          }),
-        },
-      },
-      include: {
-        items: {
-          include: {
-            customization: true,
+                };
+              } else {
+                return {
+                  productId: item.productId || item.product?.id || null,
+                  unitPrice: Number(item.calculatedPrice),
+                  quantity: Number(item.quantity),
+                  summaryText: item.customSummaryText || 'منتج جاهز',
+                };
+              }
+            }),
           },
         },
-      },
+        include: {
+          items: {
+            include: {
+              customization: true,
+            },
+          },
+        },
+      });
+
+      // Decrement stock for ordered catalog products
+      for (const item of items) {
+        const prodId = item.productId || item.product?.id;
+        if (prodId) {
+          const qty = Math.max(1, Number(item.quantity));
+          await tx.product.update({
+            where: { id: prodId },
+            data: {
+              stock: {
+                decrement: qty,
+              },
+            },
+          });
+        }
+      }
+
+      return order;
     });
 
     // Create order notification for customer
@@ -153,6 +218,33 @@ export async function PATCH(req: NextRequest) {
 
     if (!orderId || !status) {
       return NextResponse.json({ error: 'Missing orderId or status' }, { status: 400 });
+    }
+
+    // If cancelling, restore stock for products in the cancelled order
+    if (status === OrderStatus.CANCELLED) {
+      const existingOrder = await prisma.order.findUnique({
+        where: { id: orderId },
+        include: { items: true },
+      });
+
+      if (existingOrder && existingOrder.status !== OrderStatus.CANCELLED) {
+        for (const item of existingOrder.items) {
+          if (item.productId) {
+            try {
+              await prisma.product.update({
+                where: { id: item.productId },
+                data: {
+                  stock: {
+                    increment: item.quantity,
+                  },
+                },
+              });
+            } catch (err) {
+              console.error(`Failed to restore stock for product ${item.productId}:`, err);
+            }
+          }
+        }
+      }
     }
 
     const updated = await prisma.order.update({

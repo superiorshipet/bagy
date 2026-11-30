@@ -16,6 +16,7 @@ import {
   MapPin,
   CheckCircle2,
   Lock,
+  AlertCircle,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -42,6 +43,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [promoCode, setPromoCode] = useState('');
   const [discountPercent, setDiscountPercent] = useState(0);
   const [promoError, setPromoError] = useState('');
+  const [orderError, setOrderError] = useState('');
   const [isGift, setIsGift] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
   const [recipientName, setRecipientName] = useState('');
@@ -106,6 +108,25 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       return;
     }
 
+    setOrderError('');
+
+    // Pre-flight check: verify stock for all cart items
+    const invalidStockItem = items.find((item) => {
+      const stock = item.product?.stock;
+      return stock !== undefined && (stock <= 0 || item.quantity > stock);
+    });
+
+    if (invalidStockItem) {
+      const stock = invalidStockItem.product?.stock ?? 0;
+      const itemName = invalidStockItem.product?.nameAr || invalidStockItem.customSummaryText;
+      if (stock <= 0) {
+        setOrderError(`منتج "${itemName}" نفد من المخزون تماماً. يرجى حذفه للمتابعة.`);
+      } else {
+        setOrderError(`الكمية المطلوبة من "${itemName}" (${invalidStockItem.quantity} قطع) تتجاوز المخزون المتاح (${stock} فقط). يرجى تقليل الكمية.`);
+      }
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const res = await fetch('/api/orders', {
@@ -129,16 +150,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         }),
       });
       const data = await res.json();
-      if (data.success && data.order) {
-        setPlacedOrderNumber(data.order.orderNumber);
-      } else {
-        setPlacedOrderNumber(`BGY-${Math.floor(100000 + Math.random() * 900000)}`);
+      if (!res.ok || !data.success || !data.order) {
+        setOrderError(data.error || 'عذراً، تعذر إتمام الطلب. يرجى التحقق من توفر المنتجات.');
+        setIsSubmitting(false);
+        return;
       }
-    } catch (e) {
-      setPlacedOrderNumber(`BGY-${Math.floor(100000 + Math.random() * 900000)}`);
-    } finally {
+
+      setPlacedOrderNumber(data.order.orderNumber);
       setIsSubmitting(false);
       setIsOrderPlaced(true);
+
       try {
         confetti({
           particleCount: 120,
@@ -147,6 +168,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           colors: ['#9b287b', '#c69b59', '#2dd36f', '#ffffff'],
         });
       } catch (e) {}
+    } catch (e) {
+      setOrderError('حدث خطأ أثناء الاتصال بالخادم لتسجيل الطلب.');
+      setIsSubmitting(false);
     }
   };
 
@@ -253,61 +277,104 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
             {/* Cart Items */}
             <div className="space-y-3">
-              {items.map((item) => (
-                <div
-                  key={item.id}
-                  className="p-3.5 rounded-2xl border border-stone-200 dark:border-stone-800 bg-stone-50/50 dark:bg-stone-900/40 flex flex-col gap-2.5"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                      {(item.previewDataUrl || item.product?.image) && (
-                        <img
-                          src={item.previewDataUrl || item.product?.image}
-                          alt={item.customSummaryText}
-                          className="w-12 h-12 rounded-xl object-cover border border-stone-200 dark:border-stone-700 flex-shrink-0 bg-stone-100"
-                        />
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <h4 className="text-xs font-bold text-stone-900 dark:text-white leading-snug line-clamp-2">
-                          {item.customSummaryText}
-                        </h4>
-                        <p className="text-[11px] text-[#9b287b] font-semibold mt-0.5">
-                          {formatPrice(item.calculatedPrice, currency, 'ar')}
-                        </p>
+              {items.map((item) => {
+                const stock = item.product?.stock;
+                const isOutOfStock = stock !== undefined && stock <= 0;
+                const isExceeded = stock !== undefined && item.quantity > stock;
+                const isAtMax = stock !== undefined && item.quantity >= stock && !isExceeded;
+
+                return (
+                  <div
+                    key={item.id}
+                    className={`p-3.5 rounded-2xl border bg-stone-50/50 dark:bg-stone-900/40 flex flex-col gap-2.5 transition-colors ${
+                      isOutOfStock || isExceeded
+                        ? 'border-red-300 dark:border-red-900/60 bg-red-50/30 dark:bg-red-950/20'
+                        : 'border-stone-200 dark:border-stone-800'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                        {(item.previewDataUrl || item.product?.image) && (
+                          <img
+                            src={item.previewDataUrl || item.product?.image}
+                            alt={item.customSummaryText}
+                            className={`w-12 h-12 rounded-xl object-cover border border-stone-200 dark:border-stone-700 flex-shrink-0 bg-stone-100 ${
+                              isOutOfStock ? 'opacity-50 grayscale-[40%]' : ''
+                            }`}
+                          />
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <h4 className="text-xs font-bold text-stone-900 dark:text-white leading-snug line-clamp-2">
+                            {item.customSummaryText}
+                          </h4>
+                          <p className="text-[11px] text-[#9b287b] font-semibold mt-0.5">
+                            {formatPrice(item.calculatedPrice, currency, 'ar')}
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => onRemoveItem(item.id)}
+                        className="text-stone-400 hover:text-red-500 transition-colors p-1 flex-shrink-0 cursor-pointer"
+                        title="حذف من السلة"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Stock Status / Warnings */}
+                    {isOutOfStock ? (
+                      <div className="text-[11px] font-bold text-red-600 dark:text-red-400 bg-red-100/70 dark:bg-red-950/50 px-2.5 py-1 rounded-xl flex items-center gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                        <span>نفدت الكمية من المخزون! يرجى حذف المنتج للمتابعة.</span>
+                      </div>
+                    ) : isExceeded ? (
+                      <div className="text-[11px] font-bold text-red-600 dark:text-red-400 bg-red-100/70 dark:bg-red-950/50 px-2.5 py-1 rounded-xl flex items-center gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                        <span>الكمية المطلوبة ({item.quantity}) تتجاوز المخزون المتاح ({stock} فقط).</span>
+                      </div>
+                    ) : null}
+
+                    {/* Quantity Controls & Stock Info */}
+                    <div className="flex items-center justify-between pt-1 border-t border-stone-200/60 dark:border-stone-800">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] text-stone-500">الكمية:</span>
+                        {stock !== undefined && !isOutOfStock && !isExceeded && (
+                          <span
+                            className={`text-[10px] font-medium ${
+                              isAtMax ? 'text-amber-600 dark:text-amber-400 font-bold' : 'text-stone-400'
+                            }`}
+                          >
+                            {isAtMax ? `(أقصى حد متوفر: ${stock})` : `(المتبقي: ${stock})`}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 bg-white dark:bg-stone-800 px-2 py-1 rounded-xl border border-stone-200 dark:border-stone-700">
+                        <button
+                          onClick={() => onUpdateQuantity(item.id, -1)}
+                          className="text-stone-600 dark:text-stone-300 hover:text-stone-900 cursor-pointer"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="text-xs font-bold text-stone-900 dark:text-white px-1">
+                          {item.quantity}
+                        </span>
+                        <button
+                          onClick={() => onUpdateQuantity(item.id, 1)}
+                          disabled={isAtMax || isOutOfStock}
+                          title={isAtMax ? 'وصلت للحد الأقصى للمخزون' : 'زيادة الكمية'}
+                          className={`text-stone-600 dark:text-stone-300 hover:text-stone-900 ${
+                            isAtMax || isOutOfStock ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer'
+                          }`}
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
                       </div>
                     </div>
-
-                    <button
-                      onClick={() => onRemoveItem(item.id)}
-                      className="text-stone-400 hover:text-red-500 transition-colors p-1 flex-shrink-0"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
                   </div>
-
-                  {/* Quantity Controls */}
-                  <div className="flex items-center justify-between pt-1 border-t border-stone-200/60 dark:border-stone-800">
-                    <span className="text-[10px] text-stone-500">الكمية:</span>
-                    <div className="flex items-center gap-2 bg-white dark:bg-stone-800 px-2 py-1 rounded-xl border border-stone-200 dark:border-stone-700">
-                      <button
-                        onClick={() => onUpdateQuantity(item.id, -1)}
-                        className="text-stone-600 dark:text-stone-300 hover:text-stone-900"
-                      >
-                        <Minus className="w-3 h-3" />
-                      </button>
-                      <span className="text-xs font-bold text-stone-900 dark:text-white px-1">
-                        {item.quantity}
-                      </span>
-                      <button
-                        onClick={() => onUpdateQuantity(item.id, 1)}
-                        className="text-stone-600 dark:text-stone-300 hover:text-stone-900"
-                      >
-                        <Plus className="w-3 h-3" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Gift Options (Like Lola) */}
@@ -432,6 +499,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               {promoError && <p className="text-[11px] text-red-500 font-medium">{promoError}</p>}
             </div>
 
+            {/* Order Error Notification */}
+            {orderError && (
+              <div className="p-3.5 bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-900/60 rounded-2xl text-xs font-bold text-red-700 dark:text-red-300 flex items-start gap-2 animate-in fade-in">
+                <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+                <span className="leading-relaxed">{orderError}</span>
+              </div>
+            )}
+
             {/* Price Breakdown */}
             <div className="p-3.5 bg-stone-50 dark:bg-stone-900/40 rounded-2xl border border-stone-200 dark:border-stone-800 text-xs space-y-2">
               <div className="flex justify-between text-stone-600 dark:text-stone-400">
@@ -461,25 +536,46 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         {/* Bottom Checkout CTA */}
         {!isOrderPlaced && items.length > 0 && (
           <div className="p-4 border-t border-stone-100 dark:border-stone-800 bg-white dark:bg-[#15151e] sticky bottom-0 z-10 pb-safe">
-            <button
-              onClick={handlePlaceOrder}
-              disabled={isSubmitting}
-              className="w-full py-3.5 rounded-2xl bg-[#9b287b] hover:bg-[#831f67] text-white font-bold text-sm shadow-lg shadow-[#9b287b]/25 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
-            >
-              {!user ? (
-                <>
-                  <Lock className="w-4 h-4" />
-                  <span>تسجيل الدخول للمتابعة والدفع</span>
-                </>
-              ) : (
-                <>
-                  <span>{isSubmitting ? 'جاري تسجيل الطلب...' : 'تأكيد الطلب ودفع'}</span>
-                  <span className="bg-white/20 px-2 py-0.5 rounded-lg text-xs">
-                    {formatPrice(total, currency, 'ar')}
-                  </span>
-                </>
-              )}
-            </button>
+            {(() => {
+              const hasStockIssue = items.some((item) => {
+                const stock = item.product?.stock;
+                return stock !== undefined && (stock <= 0 || item.quantity > stock);
+              });
+
+              if (hasStockIssue) {
+                return (
+                  <button
+                    disabled
+                    className="w-full py-3.5 rounded-2xl bg-stone-200 dark:bg-stone-800 text-stone-500 dark:text-stone-400 font-bold text-sm cursor-not-allowed flex items-center justify-center gap-2 border border-stone-300 dark:border-stone-700"
+                  >
+                    <AlertCircle className="w-4 h-4 text-red-500" />
+                    <span>يرجى تعديل الكميات للمتابعة</span>
+                  </button>
+                );
+              }
+
+              return (
+                <button
+                  onClick={handlePlaceOrder}
+                  disabled={isSubmitting}
+                  className="w-full py-3.5 rounded-2xl bg-[#9b287b] hover:bg-[#831f67] text-white font-bold text-sm shadow-lg shadow-[#9b287b]/25 flex items-center justify-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
+                >
+                  {!user ? (
+                    <>
+                      <Lock className="w-4 h-4" />
+                      <span>تسجيل الدخول للمتابعة والدفع</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{isSubmitting ? 'جاري تسجيل الطلب...' : 'تأكيد الطلب ودفع'}</span>
+                      <span className="bg-white/20 px-2 py-0.5 rounded-lg text-xs">
+                        {formatPrice(total, currency, 'ar')}
+                      </span>
+                    </>
+                  )}
+                </button>
+              );
+            })()}
           </div>
         )}
       </div>
