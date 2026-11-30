@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { OrderStatus } from '@/generated/prisma/client';
+import { notifyOrderOnWhatsApp } from '@/lib/evolution';
 
 export async function GET(req: NextRequest) {
   try {
@@ -213,6 +214,24 @@ export async function POST(req: NextRequest) {
       } catch (ne) {
         console.error('Failed to create notification on order create:', ne);
       }
+    }
+
+    try {
+      await notifyOrderOnWhatsApp({
+        orderNumber: newOrder.orderNumber,
+        customerName: newOrder.customerName,
+        customerPhone: newOrder.customerPhone,
+        deliveryArea: newOrder.deliveryArea,
+        total: newOrder.total,
+        paymentMethod: newOrder.paymentMethod,
+        paymentProof: newOrder.paymentProof,
+        items: newOrder.items.map((item) => ({
+          summaryText: item.summaryText,
+          quantity: item.quantity,
+        })),
+      });
+    } catch (whatsappError) {
+      console.error('Failed to send order notification through Evolution API:', whatsappError);
     }
 
     return NextResponse.json({ success: true, order: newOrder });

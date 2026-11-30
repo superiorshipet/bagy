@@ -21,7 +21,7 @@ interface AuthContextType {
   closeAuthModal: () => void;
   loginWithPhone: (phone: string, password: string, name?: string) => Promise<{ success: boolean; error?: string }>;
   signUpWithPhone: (phone: string, password: string, name?: string) => Promise<{ success: boolean; error?: string }>;
-  loginAsAdmin: (password: string) => Promise<boolean>;
+  loginAsAdmin: (email: string, password: string) => Promise<boolean>;
   logout: () => void;
   pendingAction: (() => void) | null;
 }
@@ -105,12 +105,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const loginAsAdmin = async (password: string): Promise<boolean> => {
+  const loginAsAdmin = async (email: string, password: string): Promise<boolean> => {
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'admin_login', password }),
+        body: JSON.stringify({ email, password }),
       });
       const data = await res.json();
       if (data.success && data.user) {

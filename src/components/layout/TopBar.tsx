@@ -52,8 +52,16 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [unreadCount, setUnreadCount] = useState<number>(0);
 
   const loadNotifications = async () => {
+    if (!user?.id) {
+      setNotifications([]);
+      setUnreadCount(0);
+      return;
+    }
+
     try {
-      const query = user?.id ? `?userId=${user.id}` : '';
+      const query = isAdmin
+        ? '?scope=admin'
+        : `?userId=${encodeURIComponent(user.id)}`;
       const res = await fetch(`/api/notifications${query}`);
       const data = await res.json();
       if (data.success) {
@@ -69,14 +77,16 @@ export const TopBar: React.FC<TopBarProps> = ({
     loadNotifications();
     const interval = setInterval(loadNotifications, 20000);
     return () => clearInterval(interval);
-  }, [user?.id]);
+  }, [user?.id, isAdmin]);
 
   const handleMarkAllRead = async () => {
+    if (!user?.id) return;
+
     try {
       await fetch('/api/notifications', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ markAllRead: true, userId: user?.id }),
+        body: JSON.stringify({ markAllRead: true, userId: user.id }),
       });
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
       setUnreadCount(0);

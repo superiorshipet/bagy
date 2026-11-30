@@ -163,7 +163,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       fetch('/api/admin/users').then((res) => res.json()),
       fetch('/api/categories').then((res) => res.json()),
       fetch('/api/promos').then((res) => res.json()),
-      fetch('/api/notifications').then((res) => res.json()),
+      fetch('/api/notifications?scope=admin').then((res) => res.json()),
       fetch('/api/settings', { cache: 'no-store' }).then((res) => res.json()),
     ])
       .then(([statsRes, ordersRes, productsRes, usersRes, catRes, promosRes, notifsRes, settingsRes]) => {

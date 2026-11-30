@@ -5,41 +5,9 @@ import { Role } from '@/generated/prisma/client';
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { phone, email, password, code, action, name } = body;
+    const { phone, password, action, name } = body;
 
-    // 1. Admin Login via Email & Password
-    if (action === 'admin_login' || email === 'admin@bagy.eg') {
-      if (password === 'admin123' || code === '1234' || password === 'admin') {
-        let admin = await prisma.user.findUnique({
-          where: { email: 'admin@bagy.eg' },
-        });
-
-        if (!admin) {
-          admin = await prisma.user.create({
-            data: {
-              name: 'مدير النظام (Admin)',
-              email: 'admin@bagy.eg',
-              phone: '01012345678',
-              password: 'admin',
-              role: Role.ADMIN,
-            },
-          });
-        }
-
-        return NextResponse.json({
-          success: true,
-          user: admin,
-          token: 'admin_session_token',
-        });
-      } else {
-        return NextResponse.json(
-          { success: false, error: 'كلمة المرور غير صحيحة لحساب الأدمن' },
-          { status: 401 }
-        );
-      }
-    }
-
-    // 2. Customer Sign Up (New Account with Phone + Password)
+    // Customer Sign Up (New Account with Phone + Password)
     if (action === 'signup') {
       if (!phone || !password) {
         return NextResponse.json(

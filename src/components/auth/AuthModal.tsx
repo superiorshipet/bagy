@@ -10,6 +10,7 @@ export const AuthModal: React.FC = () => {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [password, setPassword] = useState('');
+  const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -58,17 +59,17 @@ export const AuthModal: React.FC = () => {
 
   const handleAdminSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adminPassword) {
-      setErrorMessage('يرجى إدخال كلمة مرور الأدمن');
+    if (!adminEmail || !adminPassword) {
+      setErrorMessage('يرجى إدخال بريد الأدمن وكلمة المرور');
       return;
     }
 
     setIsLoading(true);
     setErrorMessage('');
-    const success = await loginAsAdmin(adminPassword);
+    const success = await loginAsAdmin(adminEmail.trim(), adminPassword);
     setIsLoading(false);
     if (!success) {
-      setErrorMessage('كلمة المرور غير صحيحة (جرب: admin123)');
+      setErrorMessage('بيانات دخول الأدمن غير صحيحة أو الحساب غير مفعّل');
     }
   };
 
@@ -271,9 +272,21 @@ export const AuthModal: React.FC = () => {
             <form onSubmit={handleAdminSubmit} className="space-y-4">
               <div className="relative">
                 <input
+                  type="email"
+                  required
+                  autoComplete="username"
+                  placeholder="بريد الأدمن"
+                  value={adminEmail}
+                  onChange={(e) => setAdminEmail(e.target.value)}
+                  className="w-full px-4 py-3 rounded-2xl border border-amber-300 bg-white text-sm font-bold text-stone-900 focus:outline-none focus:ring-2 focus:ring-amber-500 text-center"
+                />
+              </div>
+              <div className="relative">
+                <input
                   type="password"
                   required
-                  placeholder="كلمة مرور الأدمن (admin123)"
+                  autoComplete="current-password"
+                  placeholder="كلمة مرور الأدمن"
                   value={adminPassword}
                   onChange={(e) => setAdminPassword(e.target.value)}
                   className="w-full px-4 py-3 rounded-2xl border border-amber-300 bg-white text-sm font-bold text-stone-900 focus:outline-none focus:ring-2 focus:ring-amber-500 text-center tracking-widest"

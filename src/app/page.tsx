@@ -21,12 +21,88 @@ import {
   Truck,
   ShieldCheck,
   Heart,
+  ChevronLeft,
   ChevronRight,
   Eye,
   Check,
   ShoppingBag,
   AlertCircle,
 } from 'lucide-react';
+
+interface ProductImageCarouselProps {
+  product: any;
+  isOutOfStock: boolean;
+}
+
+const ProductImageCarousel: React.FC<ProductImageCarouselProps> = ({ product, isOutOfStock }) => {
+  const images = Array.from(new Set([product.image, ...(Array.isArray(product.images) ? product.images : [])].filter(Boolean)));
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    if (images.length <= 1) return;
+
+    const intervalId = window.setInterval(() => {
+      setActiveIndex((current) => (current + 1) % images.length);
+    }, 7000);
+
+    return () => window.clearInterval(intervalId);
+  }, [images.length]);
+
+  const move = (direction: number) => {
+    setActiveIndex((current) => (current + direction + images.length) % images.length);
+  };
+
+  return (
+    <div className="relative w-full h-full group/carousel">
+      <img
+        key={`${images[activeIndex]}-${activeIndex}`}
+        src={images[activeIndex] || product.image}
+        alt={product.nameAr}
+        className={`w-full h-full object-cover animate-in fade-in duration-700 ${isOutOfStock ? 'opacity-50 grayscale-[40%]' : ''}`}
+      />
+      {images.length > 1 && (
+        <>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              move(-1);
+            }}
+            aria-label="الصورة السابقة"
+            className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 dark:bg-stone-900/90 text-stone-800 dark:text-white shadow-md flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover/carousel:opacity-100 transition-opacity hover:scale-105"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              move(1);
+            }}
+            aria-label="الصورة التالية"
+            className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 dark:bg-stone-900/90 text-stone-800 dark:text-white shadow-md flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover/carousel:opacity-100 transition-opacity hover:scale-105"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/35 backdrop-blur-sm">
+            {images.map((image: string, index: number) => (
+              <button
+                key={`${image}-${index}`}
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setActiveIndex(index);
+                }}
+                aria-label={`عرض الصورة ${index + 1}`}
+                className={`w-1.5 h-1.5 rounded-full transition-all ${index === activeIndex ? 'bg-white w-4' : 'bg-white/60'}`}
+              />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
 
 export default function HomePage() {
   const { currency } = useAppSettings();
@@ -586,13 +662,7 @@ export default function HomePage() {
                   }`}
                 >
                   <div className="relative aspect-square overflow-hidden bg-stone-100 dark:bg-stone-900">
-                    <img
-                      src={prod.image}
-                      alt={prod.nameAr}
-                      className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${
-                        isOutOfStock ? 'opacity-50 grayscale-[40%]' : ''
-                      }`}
-                    />
+                    <ProductImageCarousel product={prod} isOutOfStock={isOutOfStock} />
 
                     {/* Like button */}
                     <button
