@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { nameEn, nameAr, category, price, image, images, isCustomizable, isBestSeller, stock } = body;
+    const { nameEn, nameAr, category, price, discountPercent, image, images, isCustomizable, isBestSeller, stock } = body;
     const productImages = Array.isArray(images)
       ? images.filter((value: unknown): value is string => typeof value === 'string' && value.length > 0)
       : [];
@@ -34,12 +34,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'إحدى صور المنتج كبيرة جداً.' }, { status: 400 });
     }
 
+    const normalizedDiscount = Math.min(100, Math.max(0, Number(discountPercent) || 0));
     const newProduct = await prisma.product.create({
       data: {
         nameEn: nameEn || nameAr,
         nameAr,
         category: category || 'tote',
         price: Number(price) || 1850,
+        discountPercent: normalizedDiscount,
         stock: stock !== undefined ? Math.max(0, Number(stock)) : 20,
         image: image || productImages[0] || 'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=600&q=80',
         images: productImages,
@@ -58,7 +60,7 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const body = await req.json();
-    const { id, nameEn, nameAr, category, price, image, images, isBestSeller, isActive, stock } = body;
+    const { id, nameEn, nameAr, category, price, discountPercent, image, images, isBestSeller, isActive, stock } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, error: 'Product ID is required' }, { status: 400 });
@@ -79,6 +81,9 @@ export async function PATCH(req: NextRequest) {
         ...(nameAr !== undefined && { nameAr }),
         ...(category !== undefined && { category }),
         ...(price !== undefined && { price: Number(price) }),
+        ...(discountPercent !== undefined && {
+          discountPercent: Math.min(100, Math.max(0, Number(discountPercent) || 0)),
+        }),
         ...(image !== undefined && { image }),
         ...(productImages !== undefined && {
           images: productImages,

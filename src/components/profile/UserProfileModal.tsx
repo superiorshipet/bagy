@@ -14,11 +14,148 @@ import {
   Sun,
   Bell,
   Package,
+  ClipboardCheck,
+  Scissors,
+  SearchCheck,
+  Truck,
+  Sparkles,
+  Clock3,
+  CircleCheck,
+  CircleX,
   CreditCard,
   Edit2,
   LogOut,
   ShieldCheck,
 } from 'lucide-react';
+
+const ORDER_TRACKING_STAGES = [
+  {
+    status: 'PENDING',
+    label: 'تم استلام الطلب',
+    description: 'بنراجع تفاصيل طلبك وبيانات الدفع.',
+    icon: ClipboardCheck,
+    visual: '📋',
+  },
+  {
+    status: 'CONFIRMED',
+    label: 'تم تأكيد الطلب',
+    description: 'طلبك اتأكد وبدأنا تجهيز الخامات.',
+    icon: CircleCheck,
+    visual: '✅',
+  },
+  {
+    status: 'IN_PRODUCTION',
+    label: 'التفصيل والتصنيع',
+    description: 'شنطتك بتتعمل يدويًا حسب اختياراتك.',
+    icon: Scissors,
+    visual: '🧵',
+  },
+  {
+    status: 'QUALITY_CHECK',
+    label: 'فحص الجودة',
+    description: 'بنتأكد إن كل تفصيلة مطابقة للمطلوب.',
+    icon: SearchCheck,
+    visual: '🔍',
+  },
+  {
+    status: 'SHIPPED',
+    label: 'في الطريق إليك',
+    description: 'طلبك خرج للتوصيل على العنوان المسجل.',
+    icon: Truck,
+    visual: '🚚',
+  },
+  {
+    status: 'DELIVERED',
+    label: 'تم التسليم',
+    description: 'نتمنى إن شنطتك تعجبك وتكون تجربة مميزة.',
+    icon: Sparkles,
+    visual: '✨',
+  },
+] as const;
+
+const getTrackingStageIndex = (status: string) => {
+  const index = ORDER_TRACKING_STAGES.findIndex((stage) => stage.status === status);
+  return index >= 0 ? index : 0;
+};
+
+const OrderTrackingTimeline: React.FC<{ order: any }> = ({ order }) => {
+  const isCancelled = order.status === 'CANCELLED';
+  const currentIndex = getTrackingStageIndex(order.status);
+  const currentStage = ORDER_TRACKING_STAGES[currentIndex];
+  const progress = isCancelled ? 0 : (currentIndex / (ORDER_TRACKING_STAGES.length - 1)) * 100;
+
+  if (isCancelled) {
+    return (
+      <div className="rounded-2xl border border-red-200 dark:border-red-900/50 bg-gradient-to-br from-red-50 to-white dark:from-red-950/30 dark:to-stone-900/40 p-4 animate-in fade-in slide-in-from-top-2 duration-500">
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl bg-red-100 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center">
+            <CircleX className="w-6 h-6" />
+          </div>
+          <div>
+            <p className="text-sm font-black text-red-700 dark:text-red-300">تم إلغاء الطلب</p>
+            <p className="text-[11px] text-red-600/80 dark:text-red-300/70 mt-0.5">هذا الطلب مغلق نهائيًا ولا يمكن تغيير حالته.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const CurrentIcon = currentStage.icon;
+
+  return (
+    <div className="rounded-2xl border border-[#9b287b]/15 dark:border-[#be3999]/25 bg-gradient-to-br from-[#fff7fc] via-white to-amber-50/60 dark:from-[#281223] dark:via-stone-900/40 dark:to-amber-950/20 p-4 space-y-5 animate-in fade-in slide-in-from-top-2 duration-500">
+      <div className="flex items-center gap-3">
+        <div className="relative w-14 h-14 rounded-2xl bg-white dark:bg-stone-900 shadow-sm border border-[#9b287b]/15 flex items-center justify-center text-3xl">
+          <span className="animate-in zoom-in duration-500">{currentStage.visual}</span>
+          <span className="absolute -bottom-1 -left-1 w-6 h-6 rounded-full bg-[#9b287b] text-white flex items-center justify-center border-2 border-white dark:border-stone-900">
+            <CurrentIcon className="w-3 h-3" />
+          </span>
+        </div>
+        <div className="flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-black text-stone-900 dark:text-white">{currentStage.label}</p>
+            <span className="text-[10px] font-bold text-[#9b287b] dark:text-[#f472b6]">المرحلة {currentIndex + 1} من {ORDER_TRACKING_STAGES.length}</span>
+          </div>
+          <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-1">{currentStage.description}</p>
+        </div>
+      </div>
+
+      <div className="relative px-1">
+        <div className="absolute right-4 left-4 top-4 h-1 rounded-full bg-stone-200 dark:bg-stone-700" />
+        <div
+          className="absolute right-4 top-4 h-1 rounded-full bg-gradient-to-l from-[#9b287b] to-[#c69b59] transition-all duration-1000 ease-out"
+          style={{ width: `${progress}%` }}
+        />
+        <div className="relative grid grid-cols-6 gap-1">
+          {ORDER_TRACKING_STAGES.map((stage, index) => {
+            const StageIcon = stage.icon;
+            const complete = index <= currentIndex;
+            const active = index === currentIndex;
+            return (
+              <div key={stage.status} className="flex flex-col items-center gap-2 text-center">
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center border-2 transition-all duration-700 ${
+                  complete
+                    ? 'bg-[#9b287b] border-[#9b287b] text-white shadow-md shadow-[#9b287b]/25'
+                    : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-400'
+                } ${active ? 'ring-4 ring-[#9b287b]/15 scale-110' : ''}`}>
+                  <StageIcon className="w-3.5 h-3.5" />
+                </div>
+                <span className={`text-[9px] leading-tight font-bold ${active ? 'text-[#9b287b] dark:text-[#f472b6]' : complete ? 'text-stone-700 dark:text-stone-300' : 'text-stone-400'}`}>
+                  {stage.label}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 text-[10px] text-stone-500 dark:text-stone-400 bg-white/70 dark:bg-stone-900/50 rounded-xl px-3 py-2 border border-white dark:border-stone-800">
+        <Clock3 className="w-3.5 h-3.5 text-[#c69b59] flex-shrink-0" />
+        <span>هنبعتلك إشعار تلقائي مع كل انتقال لمرحلة جديدة.</span>
+      </div>
+    </div>
+  );
+};
 
 interface UserProfileModalProps {
   isOpen: boolean;
@@ -41,6 +178,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const [profileData, setProfileData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
 
   // Fetch user profile and orders from API
   useEffect(() => {
@@ -56,6 +194,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
         .then((data) => {
           if (data.success && data.user) {
             setProfileData(data.user);
+            setExpandedOrderId((current) => current || data.user.orders?.[0]?.id || null);
           }
         })
         .catch((err) => console.error(err))
@@ -231,6 +370,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 <div className="space-y-3.5">
                   {orders.map((order: any) => {
                     const statusObj = getStatusBadge(order.status);
+                    const isTrackingOpen = expandedOrderId === order.id;
                     return (
                       <div
                         key={order.id}
@@ -284,6 +424,20 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                             )}
                           </div>
                         )}
+
+                        <button
+                          type="button"
+                          onClick={() => setExpandedOrderId(isTrackingOpen ? null : order.id)}
+                          className="w-full flex items-center justify-between gap-3 rounded-xl border border-[#9b287b]/20 bg-[#fdf2f8]/60 dark:bg-[#281223]/50 px-3 py-2.5 text-right hover:bg-[#fdf2f8] dark:hover:bg-[#381531] transition-colors"
+                        >
+                          <span className="flex items-center gap-2 text-[11px] font-black text-[#9b287b] dark:text-[#f472b6]">
+                            <span className="text-base">✨</span>
+                            تتبع مراحل طلبك بالتفصيل
+                          </span>
+                          <span className="text-[10px] font-bold text-stone-400">{isTrackingOpen ? 'إخفاء' : 'عرض التتبع'}</span>
+                        </button>
+
+                        {isTrackingOpen && <OrderTrackingTimeline order={order} />}
 
                         {/* Order Footer & Actions */}
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200/60 dark:border-stone-800 text-xs">

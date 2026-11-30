@@ -103,6 +103,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     nameEn: '',
     category: 'tote',
     price: 1950,
+    discountPercent: 0,
     stock: 20,
     image: '',
     images: [] as string[],
@@ -325,6 +326,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           nameEn: '',
           category: 'tote',
           price: 1950,
+          discountPercent: 0,
           stock: 20,
           image: '',
           images: [],
@@ -1127,6 +1129,20 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       value={newProduct.stock}
                       onChange={(e) => setNewProduct({ ...newProduct, stock: Math.max(0, Number(e.target.value)) })}
                       className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-emerald-700 dark:text-emerald-300 block mb-1">
+                      خصم المنتج (%):
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={newProduct.discountPercent}
+                      onChange={(e) => setNewProduct({ ...newProduct, discountPercent: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-white dark:bg-stone-800"
                     />
                   </div>
 
@@ -2085,6 +2101,19 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       value={editingProduct.stock ?? 0}
                       onChange={(e) => setEditingProduct({ ...editingProduct, stock: Math.max(0, parseInt(e.target.value) || 0) })}
                       className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-emerald-700 dark:text-emerald-300 block mb-1">
+                      خصم المنتج (%):
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={editingProduct.discountPercent ?? 0}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, discountPercent: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-white dark:bg-stone-800 text-stone-900 dark:text-white"
                     />
                   </div>
                 </div>

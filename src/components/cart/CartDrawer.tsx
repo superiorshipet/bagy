@@ -177,7 +177,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
     setOrderError('');
 
-    if (!paymentProof) {
+    const requiresPaymentProof = paymentMethod !== 'cod';
+    if (requiresPaymentProof && !paymentProof) {
       setOrderError('يجب إرفاق صورة إثبات عملية الدفع قبل تأكيد الطلب.');
       return;
     }
@@ -223,7 +224,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           total,
           promoCode,
           paymentMethod,
-          paymentProof,
+          paymentProof: requiresPaymentProof ? paymentProof : null,
           items,
         }),
       });
@@ -403,6 +404,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           <p className="text-[11px] text-[#9b287b] font-semibold mt-0.5">
                             {formatPrice(item.calculatedPrice, currency, 'ar')}
                           </p>
+                          {Number(item.product?.discountPercent || 0) > 0 && !item.configuration && (
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <span className="text-[10px] text-stone-400 line-through">
+                                {formatPrice(Number(item.product?.price || 0), currency, 'ar')}
+                              </span>
+                              <span className="text-[9px] font-black text-emerald-700 dark:text-emerald-300">
+                                خصم {Number(item.product?.discountPercent)}%
+                              </span>
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -540,7 +551,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <button
                     key={pm.id}
                     type="button"
-                    onClick={() => setPaymentMethod(pm.id as any)}
+                    onClick={() => {
+                      const nextPaymentMethod = pm.id as 'instapay' | 'bank_transfer' | 'cod';
+                      setPaymentMethod(nextPaymentMethod);
+                      if (nextPaymentMethod === 'cod') setPaymentProof('');
+                    }}
                     className={`py-2 px-2.5 rounded-xl border text-center font-bold transition-all ${
                       paymentMethod === pm.id
                         ? 'border-[#9b287b] bg-[#fdf2f8] dark:bg-[#2a1122] text-[#9b287b]'
@@ -571,10 +586,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </div>
 
             {/* Payment Proof */}
+            {paymentMethod !== 'cod' ? (
             <div className="p-3.5 bg-amber-50 dark:bg-amber-950/20 rounded-2xl border border-amber-200 dark:border-amber-900/50 space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-bold text-amber-900 dark:text-amber-200">
                 <span className="text-base">📸</span>
-                <span>إرفاق صورة إثبات الدفع (مطلوب لكل طرق الدفع)</span>
+                <span>إرفاق صورة إثبات الدفع (مطلوب)</span>
               </div>
               <input
                 type="file"
@@ -591,6 +607,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
               )}
             </div>
+            ) : (
+              <div className="p-3.5 bg-stone-50 dark:bg-stone-900/40 rounded-2xl border border-stone-200 dark:border-stone-800 text-[11px] text-stone-600 dark:text-stone-300">
+                الدفع كاش عند الاستلام — لا تحتاج إلى إرفاق صورة تحويل.
+              </div>
+            )}
 
             {/* Promo Code */}
             <div className="space-y-1.5">

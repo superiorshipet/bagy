@@ -57,6 +57,7 @@ model Product {
   nameAr         String
   category       String // tote, crossbody, shoulder, mini, backpack, clutch
   price          Float
+  discountPercent Float     @default(0)
   salePrice      Float?
   descriptionEn  String?
   descriptionAr  String?

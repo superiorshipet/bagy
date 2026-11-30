@@ -29,6 +29,12 @@ import {
   AlertCircle,
 } from 'lucide-react';
 
+const getProductSalePrice = (product: any) => {
+  const price = Number(product?.price || 0);
+  const discountPercent = Math.min(100, Math.max(0, Number(product?.discountPercent || 0)));
+  return Math.max(0, price - (price * discountPercent) / 100);
+};
+
 interface ProductImageCarouselProps {
   product: any;
   isOutOfStock: boolean;
@@ -288,7 +294,7 @@ export default function HomePage() {
       id: `direct_${product.id}`,
       productId: product.id,
       product: product,
-      calculatedPrice: product.price,
+      calculatedPrice: getProductSalePrice(product),
       quantity: 1,
       customSummaryText: `${product.nameAr} - تصميم جاهز`,
       previewDataUrl: product.image,
@@ -653,6 +659,8 @@ export default function HomePage() {
               const isLiked = likedProductIds.includes(prod.id);
               const isOutOfStock = prod.stock !== undefined && prod.stock <= 0;
               const isLowStock = prod.stock !== undefined && prod.stock > 0 && prod.stock <= 5;
+              const productDiscount = Math.min(100, Math.max(0, Number(prod.discountPercent || 0)));
+              const salePrice = getProductSalePrice(prod);
 
               return (
                 <div
@@ -733,9 +741,21 @@ export default function HomePage() {
                       <h3 className="text-xs sm:text-base font-bold text-stone-900 dark:text-white line-clamp-1">
                         {prod.nameAr}
                       </h3>
-                      <p className="text-sm sm:text-lg font-black text-[#9b287b] dark:text-[#be3999]">
-                        {formatPrice(prod.price, currency, 'ar')}
-                      </p>
+                      <div className="flex items-baseline gap-2 flex-wrap">
+                        <p className="text-sm sm:text-lg font-black text-[#9b287b] dark:text-[#be3999]">
+                          {formatPrice(salePrice, currency, 'ar')}
+                        </p>
+                        {productDiscount > 0 && (
+                          <>
+                            <span className="text-[10px] sm:text-xs text-stone-400 line-through">
+                              {formatPrice(prod.price, currency, 'ar')}
+                            </span>
+                            <span className="text-[9px] sm:text-[10px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded-md">
+                              خصم {productDiscount}%
+                            </span>
+                          </>
+                        )}
+                      </div>
                     </div>
 
                     <div className="pt-1.5 flex flex-col gap-2">

@@ -54,7 +54,9 @@ export async function POST(req: NextRequest) {
       items,
     } = body;
 
-    if (!paymentProof || typeof paymentProof !== 'string') {
+    const requiresPaymentProof = !['cod', 'cash'].includes(String(paymentMethod || '').toLowerCase());
+
+    if (requiresPaymentProof && (!paymentProof || typeof paymentProof !== 'string')) {
       return NextResponse.json(
         { success: false, error: 'يجب إرفاق صورة إثبات عملية الدفع قبل تأكيد الطلب.' },
         { status: 400 }
@@ -69,6 +71,7 @@ export async function POST(req: NextRequest) {
     }
 
     const orderNumber = `BGY-${Math.floor(100000 + Math.random() * 900000)}`;
+    const catalogPrices = new Map<string, { price: number; discountPercent: number }>();
 
     // Verify stock for all catalog products before creating the order
     if (items && Array.isArray(items)) {
@@ -85,6 +88,11 @@ export async function POST(req: NextRequest) {
               { status: 400 }
             );
           }
+
+          catalogPrices.set(product.id, {
+            price: product.price,
+            discountPercent: Math.min(100, Math.max(0, product.discountPercent || 0)),
+          });
 
           if (product.stock <= 0) {
             return NextResponse.json(
@@ -116,6 +124,20 @@ export async function POST(req: NextRequest) {
     }
 
     // Create order and decrement stock atomically within a transaction
+    const calculatedSubtotal = (Array.isArray(items) ? items : []).reduce((sum: number, item: any) => {
+      const quantity = Math.max(1, Number(item.quantity) || 1);
+      if (item.configuration) return sum + Number(item.calculatedPrice || 0) * quantity;
+
+      const productId = item.productId || item.product?.id;
+      const catalogPrice = productId ? catalogPrices.get(productId) : undefined;
+      const unitPrice = catalogPrice
+        ? catalogPrice.price * (1 - catalogPrice.discountPercent / 100)
+        : Number(item.calculatedPrice || 0);
+      return sum + unitPrice * quantity;
+    }, 0);
+    const normalizedDiscount = Math.max(0, Number(discount) || 0);
+    const normalizedDeliveryFee = Math.max(0, Number(deliveryFee) || 0);
+
     const newOrder = await prisma.$transaction(async (tx) => {
       const order = await tx.order.create({
         data: {
@@ -129,13 +151,13 @@ export async function POST(req: NextRequest) {
           isGift: !!isGift,
           recipientName,
           giftMessage,
-          subtotal: Number(subtotal),
-          discount: Number(discount || 0),
-          deliveryFee: Number(deliveryFee || 0),
-          total: Number(total),
+          subtotal: calculatedSubtotal,
+          discount: normalizedDiscount,
+          deliveryFee: normalizedDeliveryFee,
+          total: Math.max(0, calculatedSubtotal - normalizedDiscount + normalizedDeliveryFee),
           promoCode,
           paymentMethod: paymentMethod || 'apple_pay',
-          paymentProof,
+          paymentProof: requiresPaymentProof ? paymentProof : null,
           status: OrderStatus.PENDING,
           items: {
             create: items.map((item: any) => {
@@ -161,9 +183,14 @@ export async function POST(req: NextRequest) {
                   },
                 };
               } else {
+                const productId = item.productId || item.product?.id;
+                const catalogPrice = productId ? catalogPrices.get(productId) : undefined;
+                const unitPrice = catalogPrice
+                  ? catalogPrice.price * (1 - catalogPrice.discountPercent / 100)
+                  : Number(item.calculatedPrice);
                 return {
-                  productId: item.productId || item.product?.id || null,
-                  unitPrice: Number(item.calculatedPrice),
+                  productId: productId || null,
+                  unitPrice,
                   quantity: Number(item.quantity),
                   summaryText: item.customSummaryText || 'منتج جاهز',
                 };

@@ -108,7 +108,9 @@ export const BagConfiguratorModal: React.FC<BagConfiguratorModalProps> = ({
     const hwObj = HARDWARE_OPTIONS.find((h) => h.id === config.hardware) || HARDWARE_OPTIONS[0];
     const strapObj = STRAPS.find((s) => s.id === config.strapId) || STRAPS[0];
 
-    const basePrice = initialProduct?.price || bagTypeObj?.basePrice || 1850;
+    const productPrice = Number(initialProduct?.price || bagTypeObj?.basePrice || 1850);
+    const productDiscount = Math.min(100, Math.max(0, Number(initialProduct?.discountPercent || 0)));
+    const basePrice = productPrice - (productPrice * productDiscount) / 100;
     let sum = basePrice + sizeObj.priceDelta + matObj.priceDelta + hwObj.priceDelta + strapObj.priceDelta;
 
     if (config.monogram.enabled && config.monogram.text.trim()) {
@@ -255,9 +257,16 @@ export const BagConfiguratorModal: React.FC<BagConfiguratorModalProps> = ({
                             {initialProduct.nameAr}
                           </span>
                         </div>
-                        <span className="text-[11px] text-stone-500 block mt-0.5">
-                          السعر الأساسي للموديل: {formatPrice(initialProduct.price, currency, 'ar')}
-                        </span>
+                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                          <span className="text-[11px] text-stone-500">
+                            السعر الأساسي للموديل: {formatPrice(Number(initialProduct.price) - (Number(initialProduct.price) * Number(initialProduct.discountPercent || 0)) / 100, currency, 'ar')}
+                          </span>
+                          {Number(initialProduct.discountPercent || 0) > 0 && (
+                            <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-300">
+                              قبل الخصم {formatPrice(initialProduct.price, currency, 'ar')} — خصم {Number(initialProduct.discountPercent)}%
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   )}

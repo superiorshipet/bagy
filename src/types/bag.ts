@@ -109,6 +109,7 @@ export interface ProductItem {
   nameAr: string;
   category: BagCategory;
   price: number;
+  discountPercent?: number;
   rating: number;
   reviewCount: number;
   image: string;
