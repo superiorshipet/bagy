@@ -112,6 +112,7 @@ model Order {
   total          Float
   promoCode      String?
   paymentMethod  String      @default("apple_pay")
+  paymentProof   String?
   status         OrderStatus @default(PENDING)
   items          OrderItem[]
   createdAt      DateTime    @default(now())

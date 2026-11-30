@@ -53,6 +53,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [recipientName, setRecipientName] = useState('');
   const [deliveryArea, setDeliveryArea] = useState('التجمع الخامس / القاهرة الجديدة');
   const [paymentMethod, setPaymentMethod] = useState<'instapay' | 'bank_transfer' | 'cod'>('cod');
+  const [paymentProof, setPaymentProof] = useState('');
+  const [isPreparingProof, setIsPreparingProof] = useState(false);
   const [paymentSettings, setPaymentSettings] = useState({
     instapayNumber: '01050033328',
     bankAccountNumber: '',
@@ -83,6 +85,49 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const deliveryFee = subtotal > 2000 || subtotal === 0 ? 0 : 75;
   const discountAmount = (subtotal * discountPercent) / 100;
   const total = Math.max(0, subtotal - discountAmount + deliveryFee);
+
+  const handlePaymentProofChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setOrderError('يرجى اختيار صورة صحيحة لإثبات الدفع.');
+      return;
+    }
+
+    setIsPreparingProof(true);
+    setOrderError('');
+    const reader = new FileReader();
+    reader.onload = () => {
+      const image = new Image();
+      image.onload = () => {
+        const maxDimension = 1400;
+        const scale = Math.min(1, maxDimension / Math.max(image.width, image.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        const context = canvas.getContext('2d');
+        if (!context) {
+          setOrderError('تعذر تجهيز صورة إثبات الدفع. حاول اختيار صورة أخرى.');
+          setIsPreparingProof(false);
+          return;
+        }
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        setPaymentProof(canvas.toDataURL('image/jpeg', 0.78));
+        setIsPreparingProof(false);
+      };
+      image.onerror = () => {
+        setOrderError('تعذر قراءة صورة إثبات الدفع. حاول اختيار صورة أخرى.');
+        setIsPreparingProof(false);
+      };
+      image.src = String(reader.result);
+    };
+    reader.onerror = () => {
+      setOrderError('تعذر قراءة صورة إثبات الدفع. حاول اختيار صورة أخرى.');
+      setIsPreparingProof(false);
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleApplyPromo = async () => {
     const cleanCode = promoCode.trim().toUpperCase();
@@ -132,6 +177,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
     setOrderError('');
 
+    if (!paymentProof) {
+      setOrderError('يجب إرفاق صورة إثبات عملية الدفع قبل تأكيد الطلب.');
+      return;
+    }
+
+    if (isPreparingProof) {
+      setOrderError('جاري تجهيز صورة إثبات الدفع، انتظر لحظة ثم حاول مرة أخرى.');
+      return;
+    }
+
     // Pre-flight check: verify stock for all cart items
     const invalidStockItem = items.find((item) => {
       const stock = item.product?.stock;
@@ -168,6 +223,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           total,
           promoCode,
           paymentMethod,
+          paymentProof,
           items,
         }),
       });
@@ -189,6 +245,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       setPromoCode('');
       setDiscountPercent(0);
       setAppliedPromoCode('');
+      setPaymentProof('');
       setOrderError('');
 
       // Immediately notify parent to update remaining stock in UI & re-fetch from DB
@@ -509,6 +566,28 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     {paymentSettings.bankAccountNumber || 'سيتم إضافة رقم الحساب قريباً'}
                   </strong>
                   {paymentSettings.bankAccountName && <span className="block mt-1">اسم الحساب: {paymentSettings.bankAccountName}</span>}
+                </div>
+              )}
+            </div>
+
+            {/* Payment Proof */}
+            <div className="p-3.5 bg-amber-50 dark:bg-amber-950/20 rounded-2xl border border-amber-200 dark:border-amber-900/50 space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-900 dark:text-amber-200">
+                <span className="text-base">📸</span>
+                <span>إرفاق صورة إثبات الدفع (مطلوب لكل طرق الدفع)</span>
+              </div>
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handlePaymentProofChange}
+                className="w-full text-[11px] text-stone-600 dark:text-stone-300 file:ml-2 file:px-3 file:py-2 file:rounded-xl file:border-0 file:bg-[#9b287b] file:text-white file:font-bold file:cursor-pointer"
+              />
+              {isPreparingProof && <p className="text-[11px] text-amber-700 dark:text-amber-300">جاري تجهيز الصورة...</p>}
+              {paymentProof && !isPreparingProof && (
+                <div className="flex items-center gap-3">
+                  <img src={paymentProof} alt="معاينة إثبات الدفع" className="w-16 h-16 rounded-xl object-cover border border-amber-200" />
+                  <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">تم إرفاق صورة إثبات الدفع ✓</span>
                 </div>
               )}
             </div>

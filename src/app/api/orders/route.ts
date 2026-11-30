@@ -49,8 +49,23 @@ export async function POST(req: NextRequest) {
       total,
       promoCode,
       paymentMethod,
+      paymentProof,
       items,
     } = body;
+
+    if (!paymentProof || typeof paymentProof !== 'string') {
+      return NextResponse.json(
+        { success: false, error: 'يجب إرفاق صورة إثبات عملية الدفع قبل تأكيد الطلب.' },
+        { status: 400 }
+      );
+    }
+
+    if (paymentProof.length > 8_000_000) {
+      return NextResponse.json(
+        { success: false, error: 'صورة إثبات الدفع كبيرة جداً. يرجى اختيار صورة أصغر.' },
+        { status: 400 }
+      );
+    }
 
     const orderNumber = `BGY-${Math.floor(100000 + Math.random() * 900000)}`;
 
@@ -119,6 +134,7 @@ export async function POST(req: NextRequest) {
           total: Number(total),
           promoCode,
           paymentMethod: paymentMethod || 'apple_pay',
+          paymentProof,
           status: OrderStatus.PENDING,
           items: {
             create: items.map((item: any) => {
@@ -220,36 +236,44 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Missing orderId or status' }, { status: 400 });
     }
 
-    // If cancelling, restore stock for products in the cancelled order
-    if (status === OrderStatus.CANCELLED) {
-      const existingOrder = await prisma.order.findUnique({
-        where: { id: orderId },
-        include: { items: true },
-      });
+    const validStatuses = Object.values(OrderStatus) as string[];
+    if (!validStatuses.includes(status)) {
+      return NextResponse.json({ success: false, error: 'حالة الطلب غير صحيحة.' }, { status: 400 });
+    }
 
-      if (existingOrder && existingOrder.status !== OrderStatus.CANCELLED) {
+    const existingOrder = await prisma.order.findUnique({
+      where: { id: orderId },
+      include: { items: true },
+    });
+
+    if (!existingOrder) {
+      return NextResponse.json({ success: false, error: 'الطلب غير موجود.' }, { status: 404 });
+    }
+
+    // CANCELLED is terminal. This also prevents restoring stock twice.
+    if (existingOrder.status === OrderStatus.CANCELLED) {
+      return NextResponse.json(
+        { success: false, error: 'هذا الطلب ملغي نهائياً ولا يمكن تغيير حالته.' },
+        { status: 400 }
+      );
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (status === OrderStatus.CANCELLED) {
         for (const item of existingOrder.items) {
           if (item.productId) {
-            try {
-              await prisma.product.update({
-                where: { id: item.productId },
-                data: {
-                  stock: {
-                    increment: item.quantity,
-                  },
-                },
-              });
-            } catch (err) {
-              console.error(`Failed to restore stock for product ${item.productId}:`, err);
-            }
+            await tx.product.update({
+              where: { id: item.productId },
+              data: { stock: { increment: item.quantity } },
+            });
           }
         }
       }
-    }
 
-    const updated = await prisma.order.update({
-      where: { id: orderId },
-      data: { status: status as OrderStatus },
+      return tx.order.update({
+        where: { id: orderId },
+        data: { status: status as OrderStatus },
+      });
     });
 
     // Send notification to customer for status changes

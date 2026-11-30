@@ -196,6 +196,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           .then((r) => r.json())
           .then((d) => d.success && setProducts(d.products));
         if (onProductsUpdated) onProductsUpdated();
+      } else {
+        alert(data.error || 'لا يمكن تغيير حالة الطلب');
       }
     } catch (e) {
       console.error(e);
@@ -538,6 +540,31 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     return matchesStatus && matchesSearch;
   });
 
+  const getOrderStatusLabel = (status: string) => {
+    const labels: Record<string, string> = {
+      PENDING: 'قيد المراجعة',
+      CONFIRMED: 'تم التأكيد',
+      IN_PRODUCTION: 'في التصنيع',
+      QUALITY_CHECK: 'فحص الجودة',
+      SHIPPED: 'تم الشحن',
+      DELIVERED: 'تم التسليم',
+      CANCELLED: 'ملغي نهائياً',
+    };
+    return labels[status] || status;
+  };
+
+  const getPaymentMethodLabel = (method: string) => {
+    const labels: Record<string, string> = {
+      cod: 'كاش عند الاستلام',
+      instapay: 'InstaPay',
+      bank_transfer: 'تحويل بنكي',
+      apple_pay: 'Apple Pay',
+      card: 'بطاقة بنكية',
+      vodafone: 'فودافون كاش',
+    };
+    return labels[method] || method;
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md p-2 sm:p-6" dir="rtl">
       <div className="relative w-full max-w-5xl bg-white dark:bg-[#15151e] rounded-3xl shadow-2xl flex flex-col h-[94vh] max-h-[920px] overflow-hidden border border-stone-200 dark:border-stone-800 transition-colors">
@@ -819,14 +846,20 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         <select
                           value={order.status}
                           onChange={(e) => handleUpdateOrderStatus(order.id, e.target.value)}
+                          disabled={order.status === 'CANCELLED'}
                           className="px-3 py-1.5 text-xs font-bold rounded-xl border border-[#9b287b] bg-[#fdf2f8] dark:bg-[#281223] text-[#9b287b] dark:text-[#be3999] cursor-pointer"
                         >
                           <option value="PENDING">قيد المراجعة ⏳</option>
+                          <option value="CONFIRMED">تم التأكيد ✓</option>
                           <option value="IN_PRODUCTION">في خط التصنيع 🧵</option>
+                          <option value="QUALITY_CHECK">فحص الجودة 🔍</option>
                           <option value="SHIPPED">تم الشحن 🚚</option>
                           <option value="DELIVERED">تم التسليم ✓</option>
                           <option value="CANCELLED">إلغاء الطلب ✗</option>
                         </select>
+                        {order.status === 'CANCELLED' && (
+                          <span className="text-[10px] font-bold text-red-600 dark:text-red-400">حالة نهائية</span>
+                        )}
                       </div>
                     </div>
 
@@ -861,6 +894,28 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           🎁 <strong>طلب هدية:</strong> يرسل باسم "{order.recipientName}" مع الكارت: "{order.giftMessage}" (إخفاء السعر).
                         </div>
                       )}
+
+                      <div className="p-3 bg-white dark:bg-stone-900 rounded-xl border border-stone-200 dark:border-stone-700 text-xs">
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <span className="font-bold text-stone-700 dark:text-stone-300">حالة الطلب:</span>
+                          <span className={`px-2.5 py-1 rounded-full font-bold ${order.status === 'CANCELLED' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>
+                            {getOrderStatusLabel(order.status)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-stone-500">طريقة الدفع: <strong className="text-stone-700 dark:text-stone-300">{getPaymentMethodLabel(order.paymentMethod)}</strong></span>
+                          {order.paymentProof ? (
+                            <a href={order.paymentProof} target="_blank" rel="noreferrer" className="text-[#9b287b] font-bold hover:underline">
+                              فتح صورة إثبات الدفع ↗
+                            </a>
+                          ) : (
+                            <span className="text-red-600 font-bold">لا توجد صورة إثبات</span>
+                          )}
+                        </div>
+                        {order.paymentProof && (
+                          <img src={order.paymentProof} alt="إثبات الدفع" className="mt-3 w-28 h-28 rounded-xl object-cover border border-stone-200 dark:border-stone-700" />
+                        )}
+                      </div>
                     </div>
                   </div>
                 ))}
