@@ -8,6 +8,7 @@ const DEFAULT_PAYMENT_SETTINGS = {
   bankAccountNumber: '',
   bankName: '',
   bankAccountName: '',
+  whatsappNotificationNumber: '01093380006',
 };
 
 async function getPaymentSettings() {
@@ -21,6 +22,8 @@ async function getPaymentSettings() {
     bankAccountNumber: saved.bankAccountNumber ?? DEFAULT_PAYMENT_SETTINGS.bankAccountNumber,
     bankName: saved.bankName ?? DEFAULT_PAYMENT_SETTINGS.bankName,
     bankAccountName: saved.bankAccountName ?? DEFAULT_PAYMENT_SETTINGS.bankAccountName,
+    whatsappNotificationNumber:
+      saved.whatsappNotificationNumber ?? DEFAULT_PAYMENT_SETTINGS.whatsappNotificationNumber,
   };
 }
 

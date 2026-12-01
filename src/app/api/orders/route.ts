@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { OrderStatus } from '@/generated/prisma/client';
-import { notifyOrderOnWhatsApp } from '@/lib/evolution';
+import { notifyOrderOnWhatsApp } from '@/lib/green-api';
 
 export async function GET(req: NextRequest) {
   try {
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (paymentProof.length > 8_000_000) {
+    if (typeof paymentProof === 'string' && paymentProof.length > 8_000_000) {
       return NextResponse.json(
         { success: false, error: 'صورة إثبات الدفع كبيرة جداً. يرجى اختيار صورة أصغر.' },
         { status: 400 }

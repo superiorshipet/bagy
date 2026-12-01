@@ -151,9 +151,13 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     bankAccountNumber: '',
     bankName: '',
     bankAccountName: '',
+    whatsappNotificationNumber: '01093380006',
   });
   const [isSavingPaymentSettings, setIsSavingPaymentSettings] = useState(false);
   const [paymentSettingsMsg, setPaymentSettingsMsg] = useState('');
+  const [isTestingWhatsApp, setIsTestingWhatsApp] = useState(false);
+  const [whatsappConnection, setWhatsappConnection] = useState<{ state: string; qr: string | null; qrMessage?: string; linkedPhone?: string | null } | null>(null);
+  const [isLoadingWhatsAppConnection, setIsLoadingWhatsAppConnection] = useState(false);
 
   const loadData = () => {
     setLoading(true);
@@ -201,6 +205,65 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       setIsSavingPaymentSettings(false);
     }
   };
+
+  const handleTestWhatsApp = async () => {
+    setIsTestingWhatsApp(true);
+    setPaymentSettingsMsg('');
+    try {
+      const res = await fetch('/api/admin/whatsapp/test', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'فشل إرسال رسالة الاختبار');
+      setPaymentSettingsMsg('✓ تم إرسال رسالة الاختبار إلى الرقم المحفوظ.');
+    } catch (error: any) {
+      setPaymentSettingsMsg(`فشل الاختبار: ${error.message}`);
+    } finally {
+      setIsTestingWhatsApp(false);
+    }
+  };
+
+  const loadWhatsAppConnection = async () => {
+    setIsLoadingWhatsAppConnection(true);
+    try {
+      const res = await fetch('/api/admin/whatsapp/connection', { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر قراءة حالة Green API');
+      setWhatsappConnection({ state: data.state, qr: data.qr || null, qrMessage: data.qrMessage, linkedPhone: data.linkedPhone });
+      if (data.linkedPhone) {
+        setPaymentSettings((current) => ({ ...current, whatsappNotificationNumber: data.linkedPhone }));
+      }
+    } catch (error: any) {
+      setPaymentSettingsMsg(`فشل الاتصال بـ Green API: ${error.message}`);
+    } finally {
+      setIsLoadingWhatsAppConnection(false);
+    }
+  };
+
+  const handleDisconnectWhatsApp = async () => {
+    if (!window.confirm('سيتم فصل الرقم الحالي من Green API. هل تريد المتابعة؟')) return;
+    setIsLoadingWhatsAppConnection(true);
+    try {
+      const res = await fetch('/api/admin/whatsapp/connection', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'فشل فصل الرقم');
+      setWhatsappConnection(null);
+      setPaymentSettingsMsg('تم فصل الرقم. اضغط ربط رقم جديد لعرض QR.');
+    } catch (error: any) {
+      setPaymentSettingsMsg(`فشل فصل الرقم: ${error.message}`);
+    } finally {
+      setIsLoadingWhatsAppConnection(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isOpen || whatsappConnection?.state !== 'notAuthorized') return;
+
+    const interval = window.setInterval(loadWhatsAppConnection, 15000);
+    return () => window.clearInterval(interval);
+  }, [isOpen, whatsappConnection?.state]);
 
   useEffect(() => {
     if (isOpen) {
@@ -1766,6 +1829,77 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-white"
                       placeholder="01050033328"
                     />
+                  </div>
+
+                  <div className="p-4 rounded-2xl border border-[#9b287b]/20 bg-[#fdf2f8]/60 dark:bg-[#281223]/50 space-y-2.5">
+                    <div>
+                      <label className="text-xs font-black text-[#9b287b] dark:text-[#f472b6] block mb-1">
+                        رقم استقبال إشعارات WhatsApp
+                      </label>
+                      <p className="text-[11px] text-stone-500 dark:text-stone-400 mb-2">
+                        هذا الرقم يستقبل الطلبات وصور التحويل. استخدم الصيغة المحلية أو الدولية.
+                      </p>
+                      <input
+                        type="tel"
+                        dir="ltr"
+                        required
+                        value={paymentSettings.whatsappNotificationNumber}
+                        onChange={(e) => setPaymentSettings({ ...paymentSettings, whatsappNotificationNumber: e.target.value })}
+                        className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[#9b287b]/30 bg-white dark:bg-stone-800 text-stone-900 dark:text-white"
+                        placeholder="01093380006"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleTestWhatsApp}
+                      disabled={isTestingWhatsApp}
+                      className="px-4 py-2 rounded-xl border border-[#9b287b]/30 text-[#9b287b] dark:text-[#f472b6] text-xs font-bold hover:bg-white dark:hover:bg-stone-800 disabled:opacity-50"
+                    >
+                      {isTestingWhatsApp ? 'جاري الإرسال...' : 'إرسال رسالة اختبار'}
+                    </button>
+                    <div className="pt-3 border-t border-[#9b287b]/15 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-stone-600 dark:text-stone-300">
+                          حالة ربط Green API:
+                        </span>
+                        <span className={`text-[10px] font-black px-2 py-1 rounded-full ${
+                          whatsappConnection?.state === 'authorized'
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                            : 'bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400'
+                        }`}>
+                          {whatsappConnection?.state === 'authorized' ? 'متصل ✓' : whatsappConnection?.state || 'لم يتم الفحص'}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={loadWhatsAppConnection}
+                          disabled={isLoadingWhatsAppConnection}
+                          className="px-3 py-2 rounded-xl bg-[#9b287b] text-white text-[11px] font-bold hover:bg-[#831f67] disabled:opacity-50"
+                        >
+                          {isLoadingWhatsAppConnection ? 'جاري التحميل...' : 'ربط / تحديث QR'}
+                        </button>
+                        {whatsappConnection?.state === 'authorized' && (
+                          <button
+                            type="button"
+                            onClick={handleDisconnectWhatsApp}
+                            disabled={isLoadingWhatsAppConnection}
+                            className="px-3 py-2 rounded-xl border border-red-200 text-red-600 dark:border-red-900/50 dark:text-red-400 text-[11px] font-bold disabled:opacity-50"
+                          >
+                            فصل الرقم لربط رقم جديد
+                          </button>
+                        )}
+                      </div>
+                      {whatsappConnection?.qr && (
+                        <div className="rounded-2xl bg-white p-4 text-center border border-stone-200 dark:border-stone-700">
+                          <img src={whatsappConnection.qr} alt="QR ربط WhatsApp مع Green API" className="w-56 h-56 mx-auto" />
+                          <p className="text-[11px] text-stone-500 mt-2">افتح WhatsApp ← الأجهزة المرتبطة ← ربط جهاز، ثم امسح الكود.</p>
+                        </div>
+                      )}
+                      {whatsappConnection?.qrMessage && !whatsappConnection.qr && (
+                        <p className="text-[11px] text-amber-700 dark:text-amber-300">{whatsappConnection.qrMessage}</p>
+                      )}
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

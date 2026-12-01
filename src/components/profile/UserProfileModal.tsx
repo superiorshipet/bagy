@@ -15,8 +15,6 @@ import {
   Bell,
   Package,
   ClipboardCheck,
-  Scissors,
-  SearchCheck,
   Truck,
   Sparkles,
   Clock3,
@@ -31,7 +29,7 @@ import {
 const ORDER_TRACKING_STAGES = [
   {
     status: 'PENDING',
-    label: 'تم استلام الطلب',
+    label: 'بانتظار التأكيد',
     description: 'بنراجع تفاصيل طلبك وبيانات الدفع.',
     icon: ClipboardCheck,
     visual: '📋',
@@ -39,27 +37,13 @@ const ORDER_TRACKING_STAGES = [
   {
     status: 'CONFIRMED',
     label: 'تم تأكيد الطلب',
-    description: 'طلبك اتأكد وبدأنا تجهيز الخامات.',
+    description: 'طلبك اتأكد وبيتم تجهيزه للشحن.',
     icon: CircleCheck,
     visual: '✅',
   },
   {
-    status: 'IN_PRODUCTION',
-    label: 'التفصيل والتصنيع',
-    description: 'شنطتك بتتعمل يدويًا حسب اختياراتك.',
-    icon: Scissors,
-    visual: '🧵',
-  },
-  {
-    status: 'QUALITY_CHECK',
-    label: 'فحص الجودة',
-    description: 'بنتأكد إن كل تفصيلة مطابقة للمطلوب.',
-    icon: SearchCheck,
-    visual: '🔍',
-  },
-  {
     status: 'SHIPPED',
-    label: 'في الطريق إليك',
+    label: 'جاري الشحن',
     description: 'طلبك خرج للتوصيل على العنوان المسجل.',
     icon: Truck,
     visual: '🚚',
@@ -74,7 +58,8 @@ const ORDER_TRACKING_STAGES = [
 ] as const;
 
 const getTrackingStageIndex = (status: string) => {
-  const index = ORDER_TRACKING_STAGES.findIndex((stage) => stage.status === status);
+  const customerStatus = ['IN_PRODUCTION', 'QUALITY_CHECK'].includes(status) ? 'CONFIRMED' : status;
+  const index = ORDER_TRACKING_STAGES.findIndex((stage) => stage.status === customerStatus);
   return index >= 0 ? index : 0;
 };
 
@@ -126,7 +111,7 @@ const OrderTrackingTimeline: React.FC<{ order: any }> = ({ order }) => {
           className="absolute right-4 top-4 h-1 rounded-full bg-gradient-to-l from-[#9b287b] to-[#c69b59] transition-all duration-1000 ease-out"
           style={{ width: `${progress}%` }}
         />
-        <div className="relative grid grid-cols-6 gap-1">
+        <div className="relative grid grid-cols-4 gap-1">
           {ORDER_TRACKING_STAGES.map((stage, index) => {
             const StageIcon = stage.icon;
             const complete = index <= currentIndex;
@@ -240,15 +225,17 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'IN_PRODUCTION':
-        return { label: 'في خط التصنيع اليدوي 🧵', color: 'bg-amber-100 text-amber-800 border-amber-200' };
+      case 'QUALITY_CHECK':
+      case 'CONFIRMED':
+        return { label: 'تم تأكيد الطلب ✓', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
       case 'SHIPPED':
-        return { label: 'في الطريق للتوصيل 🚚', color: 'bg-blue-100 text-blue-800 border-blue-200' };
+        return { label: 'جاري الشحن 🚚', color: 'bg-blue-100 text-blue-800 border-blue-200' };
       case 'DELIVERED':
         return { label: 'تم التسليم بنجاح ✓', color: 'bg-green-100 text-green-800 border-green-200' };
       case 'CANCELLED':
         return { label: 'ملغي', color: 'bg-red-100 text-red-800 border-red-200' };
       default:
-        return { label: 'قيد المراجعة والتأكيد ⏳', color: 'bg-stone-100 text-stone-800 border-stone-200' };
+        return { label: 'بانتظار التأكيد ⏳', color: 'bg-stone-100 text-stone-800 border-stone-200' };
     }
   };
 

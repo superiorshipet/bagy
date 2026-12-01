@@ -29,11 +29,11 @@ const sendEvolutionRequest = async (url: string, apiKey: string, body: Record<st
   }
 };
 
-export async function notifyOrderOnWhatsApp(order: OrderNotificationInput) {
+export async function notifyOrderOnWhatsApp(order: OrderNotificationInput, recipientOverride?: string) {
   const apiUrl = process.env.EVOLUTION_API_URL?.replace(/\/$/, '');
   const apiKey = process.env.EVOLUTION_API_KEY;
   const instance = process.env.EVOLUTION_INSTANCE;
-  const recipient = process.env.WHATSAPP_ADMIN_NUMBER || '01093380006';
+  const recipient = recipientOverride || process.env.WHATSAPP_ADMIN_NUMBER || '01093380006';
 
   if (!apiUrl || !apiKey || !instance) {
     console.warn('Evolution notification skipped: missing Evolution environment variables.');
