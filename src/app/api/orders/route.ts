@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { OrderStatus } from '@/generated/prisma/client';
-import { notifyOrderOnWhatsApp } from '@/lib/green-api';
 
 export async function GET(req: NextRequest) {
   try {
@@ -243,24 +242,6 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    try {
-      await notifyOrderOnWhatsApp({
-        orderNumber: newOrder.orderNumber,
-        customerName: newOrder.customerName,
-        customerPhone: newOrder.customerPhone,
-        deliveryArea: newOrder.deliveryArea,
-        total: newOrder.total,
-        paymentMethod: newOrder.paymentMethod,
-        paymentProof: newOrder.paymentProof,
-        items: newOrder.items.map((item) => ({
-          summaryText: item.summaryText,
-          quantity: item.quantity,
-        })),
-      });
-    } catch (whatsappError) {
-      console.error('Failed to send order notification through Evolution API:', whatsappError);
-    }
-
     return NextResponse.json({ success: true, order: newOrder });
   } catch (error: any) {
     console.error('Error creating order:', error);
@@ -278,8 +259,57 @@ export async function PATCH(req: NextRequest) {
       status = OrderStatus.CANCELLED;
     }
 
-    if (!orderId || !status) {
-      return NextResponse.json({ error: 'Missing orderId or status' }, { status: 400 });
+    if (!orderId) {
+      return NextResponse.json({ error: 'Missing orderId' }, { status: 400 });
+    }
+
+    if (action === 'update_shipping_fee') {
+      const shippingFee = Number(body.deliveryFee);
+      if (!Number.isFinite(shippingFee) || shippingFee < 0) {
+        return NextResponse.json({ success: false, error: 'قيمة الشحن غير صحيحة.' }, { status: 400 });
+      }
+
+      const existingOrder = await prisma.order.findUnique({ where: { id: orderId } });
+      if (!existingOrder) {
+        return NextResponse.json({ success: false, error: 'الطلب غير موجود.' }, { status: 404 });
+      }
+      if (existingOrder.status === OrderStatus.CANCELLED) {
+        return NextResponse.json({ success: false, error: 'لا يمكن تعديل الشحن لطلب ملغي.' }, { status: 400 });
+      }
+
+      const updated = await prisma.order.update({
+        where: { id: orderId },
+        data: {
+          deliveryFee: shippingFee,
+          total: Math.max(0, existingOrder.total - existingOrder.deliveryFee + shippingFee),
+        },
+      });
+
+      if (updated.userId) {
+        try {
+          const oldShippingFee = existingOrder.deliveryFee;
+          const shippingMessage = oldShippingFee > 0
+            ? `تم تعديل تكلفة الشحن من ${oldShippingFee.toLocaleString('ar-EG')} ج.م إلى ${shippingFee.toLocaleString('ar-EG')} ج.م. إجمالي طلبك الآن ${updated.total.toLocaleString('ar-EG')} ج.م.`
+            : `تم تحديد تكلفة الشحن بـ ${shippingFee.toLocaleString('ar-EG')} ج.م. إجمالي طلبك الآن ${updated.total.toLocaleString('ar-EG')} ج.م.`;
+          await prisma.notification.create({
+            data: {
+              userId: updated.userId,
+              title: `تم تحديث تكلفة شحن الطلب ${updated.orderNumber} 🚚`,
+              message: shippingMessage,
+              type: 'order',
+              orderId: updated.id,
+            },
+          });
+        } catch (notificationError) {
+          console.error('Failed to create shipping fee notification:', notificationError);
+        }
+      }
+
+      return NextResponse.json({ success: true, order: updated });
+    }
+
+    if (!status) {
+      return NextResponse.json({ error: 'Missing order status' }, { status: 400 });
     }
 
     const validStatuses = Object.values(OrderStatus) as string[];

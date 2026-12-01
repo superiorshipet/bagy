@@ -921,7 +921,7 @@ export const BagConfiguratorModal: React.FC<BagConfiguratorModalProps> = ({
               {currentStep === STEPS.length ? (
                 <>
                   <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5" />
-                  <span>أضف للحقيبة الآن</span>
+                  <span>أضف للعربة الآن</span>
                 </>
               ) : (
                 <>

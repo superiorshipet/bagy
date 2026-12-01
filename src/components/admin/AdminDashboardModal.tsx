@@ -82,6 +82,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [categories, setCategories] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
+  const [editingShippingFeeIds, setEditingShippingFeeIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
@@ -173,7 +174,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     ])
       .then(([statsRes, ordersRes, productsRes, usersRes, catRes, promosRes, notifsRes, settingsRes]) => {
         if (statsRes.success) setStats(statsRes.stats);
-        if (ordersRes.success) setOrders(ordersRes.orders);
+        if (ordersRes.success) {
+          setOrders(ordersRes.orders);
+          setEditingShippingFeeIds(new Set(ordersRes.orders.map((order: any) => order.id)));
+        }
         if (productsRes.success) setProducts(productsRes.products);
         if (usersRes.success) setUsers(usersRes.users);
         if (catRes.success) setCategories(catRes.categories);
@@ -299,6 +303,35 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       }
     } catch (e) {
       console.error(e);
+    }
+  };
+
+  const handleUpdateShippingFee = async (orderId: string, deliveryFee: number) => {
+    if (!Number.isFinite(deliveryFee) || deliveryFee < 0) {
+      alert('اكتب قيمة شحن صحيحة.');
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId, action: 'update_shipping_fee', deliveryFee }),
+      });
+      const data = await res.json();
+      if (data.success && data.order) {
+        setOrders((prev) => prev.map((order) => (order.id === orderId ? { ...order, ...data.order } : order)));
+        setEditingShippingFeeIds((prev) => {
+          const next = new Set(prev);
+          next.delete(orderId);
+          return next;
+        });
+      } else {
+        alert(data.error || 'تعذر تحديث تكلفة الشحن.');
+      }
+    } catch (error) {
+      console.error(error);
+      alert('فشل الاتصال بالخادم لتحديث تكلفة الشحن.');
     }
   };
 
@@ -1087,6 +1120,50 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         </div>
                         {order.paymentProof && (
                           <img src={order.paymentProof} alt="إثبات الدفع" className="mt-3 w-28 h-28 rounded-xl object-cover border border-stone-200 dark:border-stone-700" />
+                        )}
+                      </div>
+
+                      <div className="p-3 bg-amber-50 dark:bg-amber-950/20 rounded-xl border border-amber-200 dark:border-amber-900/50 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-amber-900 dark:text-amber-200">تكلفة الشحن بعد التواصل عبر واتساب:</span>
+                          {!editingShippingFeeIds.has(order.id) && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingShippingFeeIds((prev) => new Set(prev).add(order.id))}
+                              disabled={order.status === 'CANCELLED'}
+                              className="px-2.5 py-1 rounded-lg border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-[11px] font-bold disabled:opacity-50"
+                            >
+                              تعديل
+                            </button>
+                          )}
+                        </div>
+                        {editingShippingFeeIds.has(order.id) ? (
+                          <>
+                            <div className="flex gap-2">
+                              <input
+                                type="number"
+                                min="0"
+                                step="1"
+                                value={order.deliveryFee ?? 0}
+                                onChange={(e) => setOrders((prev) => prev.map((item) => item.id === order.id ? { ...item, deliveryFee: Math.max(0, Number(e.target.value) || 0) } : item))}
+                                className="flex-1 px-3 py-2 text-xs rounded-xl border border-amber-200 dark:border-amber-900/60 bg-white dark:bg-stone-900 text-stone-900 dark:text-white"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateShippingFee(order.id, Number(order.deliveryFee) || 0)}
+                                disabled={order.status === 'CANCELLED'}
+                                className="px-3 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold disabled:opacity-50"
+                              >
+                                حفظ وإرسال الإشعار
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-amber-800 dark:text-amber-300">سيتم تحديث الإجمالي وإرسال إشعار للعميل تلقائيًا.</p>
+                          </>
+                        ) : (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-black text-stone-900 dark:text-white">{formatPrice(order.deliveryFee || 0, currency, 'ar')}</span>
+                            <span className="text-[11px] text-emerald-700 dark:text-emerald-300">تم الحفظ وإرسال الإشعار ✓</span>
+                          </div>
                         )}
                       </div>
                     </div>

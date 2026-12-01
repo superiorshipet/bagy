@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   MapPin,
-  ShoppingBag,
+  ShoppingCart,
   Sparkles,
   Compass,
   Gift,
@@ -361,8 +361,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             className="relative px-2.5 sm:px-3.5 py-1.5 rounded-full bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors flex items-center gap-1.5 flex-shrink-0"
             aria-label="سلة المشتريات"
           >
-            <ShoppingBag className="w-4 h-4 text-[#9b287b] dark:text-[#be3999]" />
-            <span className="text-xs font-bold text-stone-800 dark:text-stone-200 hidden sm:inline">الحقيبة</span>
+            <ShoppingCart className="w-4 h-4 text-[#9b287b] dark:text-[#be3999]" />
+            <span className="text-xs font-bold text-stone-800 dark:text-stone-200 hidden sm:inline">العربة</span>
             {cartCount > 0 && (
               <span className="w-5 h-5 rounded-full bg-[#9b287b] text-white text-[10px] font-black flex items-center justify-center border-2 border-white dark:border-stone-800 shadow-sm animate-pulse">
                 {cartCount}

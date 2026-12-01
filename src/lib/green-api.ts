@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { createHash } from 'node:crypto';
 import { notifyOrderOnWhatsApp as notifyViaEvolution } from '@/lib/evolution';
 
 interface WhatsAppOrderInput {
@@ -132,33 +133,55 @@ const sendGreenText = async (message: string, recipient: string) => {
   return true;
 };
 
+const uploadProofToCloudinary = async (paymentProof: string, orderNumber: string) => {
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+  const apiKey = process.env.CLOUDINARY_API_KEY;
+  const apiSecret = process.env.CLOUDINARY_API_SECRET;
+  if (!cloudName || !apiKey || !apiSecret) {
+    throw new Error('Cloudinary credentials are not configured for payment proof upload.');
+  }
+
+  const folder = 'bagy/payment-proofs';
+  const publicId = `${orderNumber}-payment-proof`;
+  const timestamp = Math.floor(Date.now() / 1000).toString();
+  const signature = createHash('sha1')
+    .update(`folder=${folder}&public_id=${publicId}&timestamp=${timestamp}${apiSecret}`)
+    .digest('hex');
+  const uploadData = new FormData();
+  uploadData.append('file', paymentProof);
+  uploadData.append('api_key', apiKey);
+  uploadData.append('timestamp', timestamp);
+  uploadData.append('folder', folder);
+  uploadData.append('public_id', publicId);
+  uploadData.append('signature', signature);
+
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+    method: 'POST',
+    body: uploadData,
+    signal: AbortSignal.timeout(30000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || typeof data.secure_url !== 'string') {
+    throw new Error(`Cloudinary payment proof upload failed: ${JSON.stringify(data).slice(0, 300)}`);
+  }
+
+  return data.secure_url as string;
+};
+
 const sendGreenProof = async (paymentProof: string, orderNumber: string, recipient: string) => {
   const config = getGreenConfig();
   if (!config || !paymentProof.startsWith('data:')) return;
 
-  const match = paymentProof.match(/^data:([^;]+);base64,(.+)$/);
-  if (!match) return;
-
-  const [, mimeType, base64] = match;
-  const formData = new FormData();
-  formData.append('chatId', `${recipient}@c.us`);
-  formData.append('fileName', `${orderNumber}-payment-proof.jpg`);
-  formData.append('caption', `إثبات الدفع للطلب ${orderNumber}`);
-  formData.append(
-    'file',
-    new Blob([Buffer.from(base64, 'base64')], { type: mimeType || 'image/jpeg' }),
-    `${orderNumber}-payment-proof.jpg`
+  const proofUrl = await uploadProofToCloudinary(paymentProof, orderNumber);
+  await greenRequest(
+    `${config.apiUrl}/waInstance${encodeURIComponent(config.idInstance)}/sendFileByUrl/${encodeURIComponent(config.token)}`,
+    {
+      chatId: `${recipient}@c.us`,
+      urlFile: proofUrl,
+      fileName: `${orderNumber}-payment-proof.jpg`,
+      caption: `إثبات الدفع للطلب ${orderNumber}`,
+    },
   );
-
-  const response = await fetch(
-    `${config.mediaUrl}/waInstance${encodeURIComponent(config.idInstance)}/sendFileByUpload/${encodeURIComponent(config.token)}`,
-    { method: 'POST', body: formData, signal: AbortSignal.timeout(30000) }
-  );
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`GREEN-API media ${response.status}: ${errorText.slice(0, 300)}`);
-  }
 };
 
 const buildOrderMessage = (order: WhatsAppOrderInput) => {

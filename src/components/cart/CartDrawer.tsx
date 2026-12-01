@@ -10,13 +10,14 @@ import {
   Trash2,
   Plus,
   Minus,
-  ShoppingBag,
+  ShoppingCart,
   Gift,
   CreditCard,
   MapPin,
   CheckCircle2,
   Lock,
   AlertCircle,
+  MessageCircle,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -123,7 +124,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   if (!isOpen) return null;
 
   const subtotal = items.reduce((sum, item) => sum + item.calculatedPrice * item.quantity, 0);
-  const deliveryFee = subtotal > 2000 || subtotal === 0 ? 0 : 75;
+  const deliveryFee = 0;
   const discountAmount = (subtotal * discountPercent) / 100;
   const total = Math.max(0, subtotal - discountAmount + deliveryFee);
 
@@ -142,7 +143,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     reader.onload = () => {
       const image = new Image();
       image.onload = () => {
-        const maxDimension = 1400;
+        const maxDimension = 1000;
         const scale = Math.min(1, maxDimension / Math.max(image.width, image.height));
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(image.width * scale));
@@ -154,7 +155,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           return;
         }
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        setPaymentProof(canvas.toDataURL('image/jpeg', 0.78));
+        setPaymentProof(canvas.toDataURL('image/jpeg', 0.68));
         setIsPreparingProof(false);
       };
       image.onerror = () => {
@@ -338,6 +339,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       setPlacedOrderNumber(data.order.orderNumber);
       setIsSubmitting(false);
       setIsOrderPlaced(true);
+
+      // Send the order text and payment proof after the order response so a
+      // slow Green API media upload cannot block the checkout screen.
+      void fetch('/api/orders/notify-whatsapp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: data.order.id, userId: user.id }),
+      }).catch((whatsappError) => {
+        console.error('Failed to start WhatsApp order notification:', whatsappError);
+      });
+
       setPromoCode('');
       setDiscountPercent(0);
       setAppliedPromoCode('');
@@ -370,13 +382,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm" dir="rtl">
-      <div className="w-full max-w-md bg-white dark:bg-[#15151e] text-stone-900 dark:text-white h-full shadow-2xl flex flex-col justify-between overflow-hidden border-r border-stone-200 dark:border-stone-800 transition-colors">
+    <div className={`fixed inset-0 z-50 flex bg-black/60 backdrop-blur-sm ${isOrderPlaced ? 'items-center justify-center p-4' : 'justify-end'}`} dir="rtl">
+      <div className={`w-full max-w-md bg-white dark:bg-[#15151e] text-stone-900 dark:text-white shadow-2xl flex flex-col justify-between overflow-hidden border-stone-200 dark:border-stone-800 transition-colors ${isOrderPlaced ? 'h-auto max-h-[90vh] rounded-3xl border' : 'h-full border-r'}`}>
         {/* Top Header */}
         <div className="p-4 border-b border-stone-100 dark:border-stone-800 flex items-center justify-between bg-white dark:bg-[#15151e] sticky top-0 z-10">
           <div className="flex items-center gap-2">
-            <ShoppingBag className="w-5 h-5 text-[#9b287b]" />
-            <h2 className="text-base font-bold text-stone-900 dark:text-white">حقيبة التسوق ({items.length})</h2>
+            <ShoppingCart className="w-5 h-5 text-[#9b287b]" />
+            <h2 className="text-base font-bold text-stone-900 dark:text-white">عربة التسوق ({items.length})</h2>
           </div>
           <button
             onClick={handleClose}
@@ -418,6 +430,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 <span className="font-bold text-[#9b287b]">{formatPrice(placedOrderTotal, currency, 'ar')}</span>
               </div>
             </div>
+            <a
+              href={`https://wa.me/201093380006?text=${encodeURIComponent(`مرحباً، أريد استكمال الطلب رقم ${placedOrderNumber}`)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="w-full py-3.5 rounded-2xl bg-[#25D366] text-white font-bold text-sm shadow-md hover:bg-[#1ebe5d] transition-all flex items-center justify-center gap-2"
+            >
+              <MessageCircle className="w-5 h-5" />
+              <span>لاستكمال الطلب عبر واتساب: 01093380006</span>
+            </a>
             <button
               onClick={handleClose}
               className="w-full py-3.5 rounded-2xl bg-[#9b287b] text-white font-bold text-sm shadow-md hover:bg-[#831f67] transition-all"
@@ -429,9 +450,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           /* Empty Cart */
           <div className="flex-1 p-8 flex flex-col items-center justify-center text-center space-y-3">
             <div className="w-16 h-16 rounded-full bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-stone-400">
-              <ShoppingBag className="w-8 h-8" />
+              <ShoppingCart className="w-8 h-8" />
             </div>
-            <h3 className="text-base font-bold text-stone-800 dark:text-stone-200">حقيبتك فارغة حالياً</h3>
+            <h3 className="text-base font-bold text-stone-800 dark:text-stone-200">عربتك فارغة حالياً</h3>
             <p className="text-xs text-stone-500 max-w-xs">
               ابدأ الآن بتخصيص شنطتك المميزة واختيار ألوانك وحفر حروفك بأعلى جودة يدوية.
             </p>
@@ -800,7 +821,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               <div className="flex justify-between text-stone-600 dark:text-stone-400">
                 <span>رسوم التوصيل:</span>
                 <span className="font-semibold">
-                  {deliveryFee === 0 ? 'شحن مجاني 🎁' : formatPrice(deliveryFee, currency, 'ar')}
+                  {deliveryFee === 0 ? 'سيتم تحديدها عبر واتساب' : formatPrice(deliveryFee, currency, 'ar')}
                 </span>
               </div>
               <div className="flex justify-between text-stone-950 dark:text-white font-black text-sm pt-2 border-t border-stone-200 dark:border-stone-800">
