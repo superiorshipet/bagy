@@ -703,8 +703,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     }
   };
 
+  const normalizeOrderStatus = (status: string) =>
+    ['IN_PRODUCTION', 'QUALITY_CHECK'].includes(status) ? 'CONFIRMED' : status;
+
   const filteredOrders = orders.filter((order) => {
-    const matchesStatus = statusFilter === 'all' || order.status === statusFilter;
+    const matchesStatus = statusFilter === 'all' || normalizeOrderStatus(order.status) === statusFilter;
     const matchesSearch =
       searchTerm === '' ||
       order.orderNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -714,13 +717,13 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
 
   const getOrderStatusLabel = (status: string) => {
     const labels: Record<string, string> = {
-      PENDING: 'قيد المراجعة',
+      PENDING: 'بانتظار التأكيد',
       CONFIRMED: 'تم التأكيد',
-      IN_PRODUCTION: 'في التصنيع',
-      QUALITY_CHECK: 'فحص الجودة',
-      SHIPPED: 'تم الشحن',
+      IN_PRODUCTION: 'تم التأكيد',
+      QUALITY_CHECK: 'تم التأكيد',
+      SHIPPED: 'جاري الشحن',
       DELIVERED: 'تم التسليم',
-      CANCELLED: 'ملغي نهائياً',
+      CANCELLED: 'تم إلغاء الطلب',
     };
     return labels[status] || status;
   };
@@ -970,11 +973,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     className="px-3 py-1.5 text-xs font-bold rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-white"
                   >
                     <option value="all">كل الطلبات</option>
-                    <option value="PENDING">قيد المراجعة (PENDING)</option>
-                    <option value="IN_PRODUCTION">في خط الإنتاج (IN_PRODUCTION)</option>
-                    <option value="SHIPPED">تم الشحن (SHIPPED)</option>
-                    <option value="DELIVERED">تم التسليم (DELIVERED)</option>
-                    <option value="CANCELLED">ملغي (CANCELLED)</option>
+                    <option value="PENDING">بانتظار التأكيد</option>
+                    <option value="CONFIRMED">تم التأكيد</option>
+                    <option value="SHIPPED">جاري الشحن</option>
+                    <option value="DELIVERED">تم التسليم</option>
+                    <option value="CANCELLED">تم إلغاء الطلب</option>
                   </select>
                 </div>
 
@@ -1016,18 +1019,16 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       <div className="flex items-center gap-2">
                         <span className="text-xs text-stone-400">تغيير الحالة:</span>
                         <select
-                          value={order.status}
+                          value={normalizeOrderStatus(order.status)}
                           onChange={(e) => handleUpdateOrderStatus(order.id, e.target.value)}
                           disabled={order.status === 'CANCELLED'}
                           className="px-3 py-1.5 text-xs font-bold rounded-xl border border-[#9b287b] bg-[#fdf2f8] dark:bg-[#281223] text-[#9b287b] dark:text-[#be3999] cursor-pointer"
                         >
-                          <option value="PENDING">قيد المراجعة ⏳</option>
+                          <option value="PENDING">بانتظار التأكيد ⏳</option>
                           <option value="CONFIRMED">تم التأكيد ✓</option>
-                          <option value="IN_PRODUCTION">في خط التصنيع 🧵</option>
-                          <option value="QUALITY_CHECK">فحص الجودة 🔍</option>
-                          <option value="SHIPPED">تم الشحن 🚚</option>
+                          <option value="SHIPPED">جاري الشحن 🚚</option>
                           <option value="DELIVERED">تم التسليم ✓</option>
-                          <option value="CANCELLED">إلغاء الطلب ✗</option>
+                          <option value="CANCELLED">تم إلغاء الطلب ✗</option>
                         </select>
                         {order.status === 'CANCELLED' && (
                           <span className="text-[10px] font-bold text-red-600 dark:text-red-400">حالة نهائية</span>
