@@ -1290,10 +1290,24 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             {p.nameAr}
                           </h4>
                           <span className="text-[10px] text-stone-400 block truncate">{p.nameEn}</span>
-                          <div className="flex items-center gap-2 mt-1">
-                            <span className="text-xs font-black text-[#9b287b] dark:text-[#be3999]">
-                              {formatPrice(p.price, currency, 'ar')}
-                            </span>
+                          <div className="flex items-center gap-2 mt-1 flex-wrap">
+                            {Number(p.discountPercent || 0) > 0 ? (
+                              <>
+                                <span className="text-xs font-black text-[#9b287b] dark:text-[#be3999]">
+                                  {formatPrice(p.price * (1 - Number(p.discountPercent) / 100), currency, 'ar')}
+                                </span>
+                                <span className="text-[10px] text-stone-400 line-through">
+                                  {formatPrice(p.price, currency, 'ar')}
+                                </span>
+                                <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/50 px-1.5 py-0.5 rounded-full">
+                                  خصم {Number(p.discountPercent)}%
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-xs font-black text-[#9b287b] dark:text-[#be3999]">
+                                {formatPrice(p.price, currency, 'ar')}
+                              </span>
+                            )}
                             <span className="text-stone-300 dark:text-stone-700">•</span>
                             {p.stock <= 0 ? (
                               <span className="text-[10px] font-black text-red-600 bg-red-100 dark:bg-red-950/60 px-2 py-0.5 rounded-full">

@@ -31,6 +31,16 @@ interface CartDrawerProps {
   onRefreshStock?: () => void;
 }
 
+interface SavedAddress {
+  id: string;
+  label: string;
+  city: string;
+  area: string;
+  street: string;
+  building?: string | null;
+  isDefault: boolean;
+}
+
 export const CartDrawer: React.FC<CartDrawerProps> = ({
   isOpen,
   onClose,
@@ -51,7 +61,20 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [isGift, setIsGift] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
   const [recipientName, setRecipientName] = useState('');
-  const [deliveryArea, setDeliveryArea] = useState('التجمع الخامس / القاهرة الجديدة');
+  const [deliveryArea, setDeliveryArea] = useState('');
+  const [fullAddress, setFullAddress] = useState('');
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [showAddressForm, setShowAddressForm] = useState(false);
+  const [isSavingAddress, setIsSavingAddress] = useState(false);
+  const [newAddress, setNewAddress] = useState({
+    label: 'المنزل',
+    city: 'القاهرة',
+    area: '',
+    street: '',
+    building: '',
+    isDefault: true,
+  });
   const [paymentMethod, setPaymentMethod] = useState<'instapay' | 'bank_transfer' | 'cod'>('cod');
   const [paymentProof, setPaymentProof] = useState('');
   const [isPreparingProof, setIsPreparingProof] = useState(false);
@@ -78,6 +101,24 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       })
       .catch((error) => console.error('Failed to load payment settings:', error));
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !user?.id) return;
+
+    fetch(`/api/user/addresses?userId=${encodeURIComponent(user.id)}`, { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!data.success || !Array.isArray(data.addresses)) return;
+        setSavedAddresses(data.addresses);
+        const preferred = data.addresses.find((address: SavedAddress) => address.isDefault) || data.addresses[0];
+        if (preferred) {
+          setSelectedAddressId(preferred.id);
+          setDeliveryArea(preferred.area);
+          setFullAddress([preferred.city, preferred.area, preferred.street, preferred.building].filter(Boolean).join('، '));
+        }
+      })
+      .catch(() => setSavedAddresses([]));
+  }, [isOpen, user?.id]);
 
   if (!isOpen) return null;
 
@@ -166,6 +207,54 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     }
   };
 
+  const handleSelectAddress = (addressId: string) => {
+    const address = savedAddresses.find((item) => item.id === addressId);
+    setSelectedAddressId(addressId);
+    if (!address) return;
+    setDeliveryArea(address.area);
+    setFullAddress([address.city, address.area, address.street, address.building].filter(Boolean).join('، '));
+  };
+
+  const handleSaveAddress = async () => {
+    if (!user?.id) {
+      openAuthModal(() => {});
+      return;
+    }
+    if (!newAddress.area.trim() || !newAddress.street.trim()) {
+      setOrderError('اكتب المنطقة واسم الشارع لإضافة عنوان الشحن.');
+      return;
+    }
+
+    setIsSavingAddress(true);
+    setOrderError('');
+    try {
+      const res = await fetch('/api/user/addresses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.id, ...newAddress }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.address) {
+        setOrderError(data.error || 'تعذر حفظ عنوان الشحن.');
+        return;
+      }
+
+      const nextAddresses = newAddress.isDefault
+        ? savedAddresses.map((address) => ({ ...address, isDefault: false })).concat(data.address)
+        : [...savedAddresses, data.address];
+      setSavedAddresses(nextAddresses);
+      setSelectedAddressId(data.address.id);
+      setDeliveryArea(data.address.area);
+      setFullAddress([data.address.city, data.address.area, data.address.street, data.address.building].filter(Boolean).join('، '));
+      setShowAddressForm(false);
+      setNewAddress({ label: 'المنزل', city: 'القاهرة', area: '', street: '', building: '', isDefault: false });
+    } catch {
+      setOrderError('تعذر الاتصال بالخادم لحفظ العنوان.');
+    } finally {
+      setIsSavingAddress(false);
+    }
+  };
+
   const handlePlaceOrder = async () => {
     // GATING: Require user login before order can be placed!
     if (!user) {
@@ -176,6 +265,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     }
 
     setOrderError('');
+
+    if (!selectedAddressId || !fullAddress.trim()) {
+      setOrderError('يجب اختيار أو إضافة عنوان شحن قبل تأكيد الطلب.');
+      return;
+    }
 
     const requiresPaymentProof = paymentMethod !== 'cod';
     if (requiresPaymentProof && !paymentProof) {
@@ -215,6 +309,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           customerName: user.name || recipientName || 'عميل باجي',
           customerPhone: user.phone || '01000000000',
           deliveryArea,
+          fullAddress,
           isGift,
           recipientName,
           giftMessage,
@@ -516,24 +611,55 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               )}
             </div>
 
-            {/* Delivery Location Selector */}
+            {/* Saved shipping addresses */}
             <div className="p-3.5 bg-stone-50 dark:bg-stone-900/40 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-2">
               <div className="flex items-center gap-2 text-xs font-bold text-stone-800 dark:text-stone-200">
                 <MapPin className="w-4 h-4 text-[#9b287b]" />
-                <span>عنوان التوصيل (مصر):</span>
+                <span>عنوان الشحن:</span>
               </div>
-              <select
-                value={deliveryArea}
-                onChange={(e) => setDeliveryArea(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-medium rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200"
+              {savedAddresses.length > 0 ? (
+                <select
+                  value={selectedAddressId}
+                  onChange={(e) => handleSelectAddress(e.target.value)}
+                  className="w-full px-3 py-2 text-xs font-medium rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200"
+                >
+                  {savedAddresses.map((address) => (
+                    <option key={address.id} value={address.id}>
+                      {address.label} — {address.area}، {address.street}
+                      {address.isDefault ? ' (افتراضي)' : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="text-[11px] text-amber-700 dark:text-amber-300">أضف عنوانًا للمتابعة وإتمام الشحن.</p>
+              )}
+              {fullAddress && <p className="text-[11px] text-stone-500 dark:text-stone-400">{fullAddress}</p>}
+              <button
+                type="button"
+                onClick={() => setShowAddressForm((value) => !value)}
+                className="text-xs font-bold text-[#9b287b] hover:underline"
               >
-                <option value="التجمع الخامس / القاهرة الجديدة">التجمع الخامس / القاهرة الجديدة</option>
-                <option value="المعادي ودجلة">المعادي ودجلة</option>
-                <option value="مدينة نصر ومصر الجديدة">مدينة نصر ومصر الجديدة</option>
-                <option value="الشيخ زايد و 6 أكتوبر">الشيخ زايد و 6 أكتوبر</option>
-                <option value="الزمالك والمهندسين والدقي">الزمالك والمهندسين والدقي</option>
-                <option value="الإسكندرية (سموحة / رشدي / لوران)">الإسكندرية (سموحة / رشدي / لوران)</option>
-              </select>
+                {showAddressForm ? 'إخفاء إضافة العنوان' : '+ إضافة عنوان جديد'}
+              </button>
+
+              {showAddressForm && (
+                <div className="space-y-2 pt-2 border-t border-stone-200 dark:border-stone-700">
+                  <div className="grid grid-cols-2 gap-2">
+                    <input placeholder="اسم العنوان (المنزل)" value={newAddress.label} onChange={(e) => setNewAddress({ ...newAddress, label: e.target.value })} className="px-3 py-2 text-xs rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800" />
+                    <input placeholder="المدينة" value={newAddress.city} onChange={(e) => setNewAddress({ ...newAddress, city: e.target.value })} className="px-3 py-2 text-xs rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800" />
+                  </div>
+                  <input placeholder="المنطقة *" value={newAddress.area} onChange={(e) => setNewAddress({ ...newAddress, area: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800" />
+                  <input placeholder="اسم الشارع بالتفصيل *" value={newAddress.street} onChange={(e) => setNewAddress({ ...newAddress, street: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800" />
+                  <input placeholder="رقم العمارة / علامة مميزة" value={newAddress.building} onChange={(e) => setNewAddress({ ...newAddress, building: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800" />
+                  <label className="flex items-center gap-2 text-[11px] text-stone-600 dark:text-stone-300">
+                    <input type="checkbox" checked={newAddress.isDefault} onChange={(e) => setNewAddress({ ...newAddress, isDefault: e.target.checked })} />
+                    استخدمه كعنوان افتراضي دائمًا
+                  </label>
+                  <button type="button" onClick={handleSaveAddress} disabled={isSavingAddress} className="w-full py-2 rounded-xl bg-[#9b287b] text-white text-xs font-bold disabled:opacity-50">
+                    {isSavingAddress ? 'جاري حفظ العنوان...' : 'حفظ واستخدام العنوان'}
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Payment Method Selector */}
