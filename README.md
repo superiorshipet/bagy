@@ -264,7 +264,7 @@ cp .env.example .env
 Open `.env` and specify your PostgreSQL connection string:
 
 ```env
-DATABASE_URL="postgresql://username:password@localhost:5432/bagy_db?schema=public"
+DATABASE_URL=
 CLOUDINARY_CLOUD_NAME="your_cloud_name"
 CLOUDINARY_API_KEY="your_api_key"
 CLOUDINARY_API_SECRET="your_api_secret"
@@ -272,8 +272,8 @@ GREEN_API_URL="https://api.green-api.com"
 GREEN_API_MEDIA_URL="https://media.green-api.com"
 GREEN_API_ID_INSTANCE="your_green_api_instance_id"
 GREEN_API_TOKEN_INSTANCE="your_green_api_token"
-WHATSAPP_ADMIN_NUMBER="01093380006"
-ADMIN_LOGIN_EMAIL="admin@bagy.eg"
+WHATSAPP_ADMIN_NUMBER="
+ADMIN_LOGIN_EMAIL="
 ADMIN_LOGIN_PASSWORD="replace_with_a_strong_secret"
 PORT=3000
 NODE_ENV=development
