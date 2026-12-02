@@ -8,6 +8,7 @@ BAGY is a full-stack, enterprise-grade e-commerce application and interactive at
 
 - [Overview](#overview)
 - [Core Features](#core-features)
+- [Recent Commerce and Operations Updates](#recent-commerce-and-operations-updates)
 - [Technology Stack](#technology-stack)
 - [System Architecture and Directory Structure](#system-architecture-and-directory-structure)
 - [Database Schema and Models](#database-schema-and-models)
@@ -39,10 +40,25 @@ BAGY bridges high-end bespoke leather crafting with digital commerce. The platfo
 - **Real-Time Vector Rendering:** Canvas preview rendered using interactive SVG vectors with realistic lighting, metallic accents, and seam textures.
 - **Instant Purchasing:** Direct checkout button allowing instant acquisition of customized designs without intermediate navigation.
 
+## Recent Commerce and Operations Updates
+
+The current implementation also includes the following commerce and operations features:
+
+- **Payment methods:** Cash on delivery, InstaPay, and bank transfer. Cash orders do not require a payment-proof image; electronic payment orders do.
+- **Saved shipping addresses:** Customers can add multiple addresses, choose one at checkout, and mark one as the default for future orders. Checkout requires a real shipping address.
+- **Shipping fee workflow:** The order can be created while shipping is being confirmed through WhatsApp. An administrator can add or edit the shipping fee later; the total is recalculated and the customer receives a private notification. Later edits include the old and new values.
+- **Per-product discounts:** Admins can set a discount percentage. The storefront and admin product cards display the original price, sale price, and percentage, such as 10%.
+- **Multiple product images:** Admins can upload multiple Cloudinary images per product. Customers can view an automatic carousel and use manual navigation arrows.
+- **Immediate stock management:** Stock is decremented atomically when an order is created and restored when an order is cancelled by the administrator.
+- **Customer-facing statuses:** The visible workflow is limited to `PENDING`, `CONFIRMED`, `SHIPPED`, `DELIVERED`, and final `CANCELLED`. Internal legacy production states are normalized to `CONFIRMED` in the UI.
+- **Scoped notifications:** Customers see only their own notifications, while the admin dashboard uses a separate admin notification scope.
+- **WhatsApp notifications:** Green API sends order details to the configured site-owner number. Payment-proof images are uploaded to Cloudinary and then sent through Green API using `sendFileByUrl`, so checkout is not blocked by a slow media upload.
+- **Admin WhatsApp controls:** The dashboard supports changing the recipient number, checking the linked instance, scanning/linking the QR code, sending a test message, and disconnecting the instance.
+
 ### 2. Storefront and Catalog
 - **Category Browsing:** Categorized product listings with real-time filtering, ratings, and customer reviews.
 - **Direct Acquisition (Ready-to-Wear):** Instant purchase flow for pre-configured, in-stock handbag designs.
-- **Dynamic Pricing and Shipping:** Automated calculation of subtotal, discounts, regional delivery fees, and taxes.
+- **Dynamic Pricing:** Automated subtotal and discount calculation with a shipping-fee workflow completed by the administrator after WhatsApp confirmation.
 - **Luxury Gifting Suite:** Bespoke gift packaging, customized greeting cards with personal messaging, and direct delivery to recipient addresses.
 
 ### 3. Multi-Currency Engine
@@ -67,16 +83,15 @@ BAGY bridges high-end bespoke leather crafting with digital commerce. The platfo
 - Administrative broadcasts for promotions, announcements, and discounts.
 - Individual notification deletion and "Mark all as read" capability.
 - Viewport-aware positioning preventing screen overflow on both mobile and desktop viewports.
+- Customer notifications are scoped to the signed-in customer; admin notifications use a separate admin scope.
 
 ### 6. Administrative Control Panel
 - **Executive Metrics:** Real-time summary cards for total revenue, total orders, completed deliveries, and registered customers.
-- **Production Pipeline Workflow:** Granular status progression:
-  - PENDING (Under Review)
-  - IN_PRODUCTION (Workshop & Tailoring)
-  - SHIPPED (In Transit)
-  - DELIVERED (Completed)
-  - CANCELLED (Revoked)
+- **Order Status Workflow:** The visible statuses are PENDING (Awaiting Confirmation), CONFIRMED, SHIPPED (In Transit), DELIVERED, and CANCELLED (final and immutable).
+- **Immediate Inventory Updates:** Stock is decremented atomically on order creation and restored when an administrator cancels an order.
 - **Product and Category Management:** Add new handbag models, update pricing, toggle availability, and monitor inventory levels.
+- **Product Images and Stock:** Upload multiple product images and add or edit stock at any time.
+- **Product Discounts:** Set a percentage discount per product; product cards show the original price, sale price, and discount percentage.
 - **Promo Code Management:** Create custom promotional codes with percentage discounts, maximum usage limits, and activation states; delete obsolete codes instantly.
 - **Customer Directory:** View customer accounts, contact details, and historical orders.
 - **Broadcast Messaging:** Dispatch instant notifications to individual users or all registered customers.
@@ -115,7 +130,7 @@ bagy/
 │   │   │   ├── auth/            # Authentication endpoints (phone/password login)
 │   │   │   ├── categories/      # Silhouette category CRUD operations
 │   │   │   ├── notifications/   # Notification retrieval, dispatch, and read state
-│   │   │   ├── orders/          # Order submission, status updates, and cancellation
+│   │   │   ├── orders/          # Order submission, status, shipping fees, and WhatsApp delivery
 │   │   │   ├── products/        # Product catalog operations
 │   │   │   ├── promos/          # Promo code creation, validation, and deletion
 │   │   │   └── user/            # Customer profile and address book management
@@ -139,6 +154,7 @@ bagy/
 │   │   └── bagOptions.ts        # Default options for leather, hardware, silhouettes, and products
 │   ├── lib/
 │   │   ├── prisma.ts            # Singleton Prisma Client instance with PostgreSQL adapter
+│   │   ├── green-api.ts         # Green API WhatsApp text and payment-proof delivery
 │   │   └── utils.ts             # Currency conversion formulas and price formatters
 │   └── types/                   # TypeScript interfaces and shared type declarations
 ├── .env.example                 # Environment variable templates
@@ -160,7 +176,7 @@ The application data layer is structured around the following Prisma models:
 | `Product` | Standard, ready-to-wear inventory items | `id`, `nameEn`, `nameAr`, `category`, `price`, `salePrice`, `image`, `stock`, `isActive` |
 | `Category` | Bag silhouettes and base models | `id`, `slug`, `nameAr`, `nameEn`, `icon`, `basePrice`, `image` |
 | `Customization` | Bespoke specifications generated by the studio | `id`, `bagType`, `size`, `materialId`, `primaryColor`, `accentColor`, `hardware`, `strapId`, `monogramText`, `calculatedPrice` |
-| `Order` | Purchase records, financials, and lifecycle stages | `id`, `orderNumber`, `userId`, `customerName`, `customerPhone`, `subtotal`, `discount`, `total`, `status` (`PENDING`, `IN_PRODUCTION`, `SHIPPED`, `DELIVERED`, `CANCELLED`) |
+| `Order` | Purchase records, shipping, payment, and lifecycle stages | `id`, `orderNumber`, `userId`, `customerName`, `customerPhone`, `deliveryArea`, `fullAddress`, `subtotal`, `discount`, `deliveryFee`, `total`, `paymentMethod`, `paymentProof`, `status` |
 | `OrderItem` | Line items linked to orders, referencing products or customizations | `id`, `orderId`, `productId`, `customizationId`, `quantity`, `unitPrice`, `summaryText` |
 | `PromoCode` | Discount voucher codes and redemption limits | `id`, `code`, `discountPercent`, `maxUsage`, `usedCount`, `isActive`, `expiresAt` |
 | `Notification` | System and order alerts dispatched to users | `id`, `userId`, `title`, `message`, `type` (`order`, `promo`, `alert`), `isRead` |
@@ -174,12 +190,17 @@ The application data layer is structured around the following Prisma models:
 ### Authentication and User Profile
 - `POST /api/auth/login`: Authenticate users via phone number/email and password. Returns user object and role.
 - `GET /api/user/profile?userId={id}`: Retrieve customer profile details, saved address book, and complete order history.
-- `POST /api/user/profile`: Add a new shipping address or update customer details.
+- `PATCH /api/user/profile`: Update customer profile details.
+- `GET /api/user/addresses?userId={id}`: Retrieve saved customer addresses.
+- `POST /api/user/addresses`: Add a shipping address and optionally make it the default.
+- `PATCH /api/user/addresses`: Set one saved address as the default address.
 
 ### Orders and Production Pipeline
 - `GET /api/orders`: Retrieve orders (filtered by customer ID for regular users, or comprehensive list for administrators).
 - `POST /api/orders`: Submit a new order containing standard items or bespoke customization specs.
 - `PATCH /api/orders`: Update order status across production stages (Admin), or cancel order (`action: 'cancel'`) when in `PENDING` status (Customer).
+- `PATCH /api/orders` with `action: 'update_shipping_fee'`: Add or edit the shipping cost, recalculate the total, and create a private customer notification.
+- `POST /api/orders/notify-whatsapp`: Send saved order details and payment proof to the configured WhatsApp number.
 
 ### Products and Silhouettes
 - `GET /api/products`: Retrieve all active products with optional category filtering.
@@ -197,6 +218,11 @@ The application data layer is structured around the following Prisma models:
 - `POST /api/notifications`: Dispatch a new notification to a specific user or broadcast to all users (Admin).
 - `PATCH /api/notifications`: Mark a specific notification or all notifications as read.
 - `DELETE /api/notifications?id={id}`: Delete a notification from user history.
+
+### WhatsApp Administration
+- `GET /api/admin/whatsapp/connection`: Read Green API connection state, linked number, and QR data.
+- `POST /api/admin/whatsapp/connection`: Refresh/link the Green API instance or disconnect it.
+- `POST /api/admin/whatsapp/test`: Send a test message to the configured recipient.
 
 ### System Administration
 - `GET /api/admin/stats`: Fetch real-time revenue, order counts, production stage breakdown, and client metrics.
@@ -239,9 +265,21 @@ Open `.env` and specify your PostgreSQL connection string:
 
 ```env
 DATABASE_URL="postgresql://username:password@localhost:5432/bagy_db?schema=public"
+CLOUDINARY_CLOUD_NAME="your_cloud_name"
+CLOUDINARY_API_KEY="your_api_key"
+CLOUDINARY_API_SECRET="your_api_secret"
+GREEN_API_URL="https://api.green-api.com"
+GREEN_API_MEDIA_URL="https://media.green-api.com"
+GREEN_API_ID_INSTANCE="your_green_api_instance_id"
+GREEN_API_TOKEN_INSTANCE="your_green_api_token"
+WHATSAPP_ADMIN_NUMBER="01093380006"
+ADMIN_LOGIN_EMAIL="admin@bagy.eg"
+ADMIN_LOGIN_PASSWORD="replace_with_a_strong_secret"
 PORT=3000
 NODE_ENV=development
 ```
+
+Keep `.env` private and never commit real database passwords, Cloudinary secrets, Green API tokens, or administrator credentials. The WhatsApp recipient can also be changed from the admin dashboard; the stored database setting takes precedence over `WHATSAPP_ADMIN_NUMBER`.
 
 ### 4. Synchronize Schema and Generate Prisma Client
 
